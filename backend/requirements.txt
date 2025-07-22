@@ -1,0 +1,27 @@
+fastapi
+uvicorn[standard]
+python-dotenv
+python-multipart
+python-magic
+langchain
+langchain-openai
+# langchain-anthropic   # Commented out due to conflict issues, needs separate installation
+langchain-community
+langgraph
+sse-starlette
+langchain-core
+langgraph-checkpoint-sqlite
+langgraph-supervisor
+aiosqlite
+pypdf2 # For PDF text extraction (to be used in RAG later)
+python-magic # For file type identification
+
+langgraph-cli[inmem]
+
+marker-pdf
+selenium
+webdriver_manager
+nltk
+
+faiss-cpu
+tiktoken

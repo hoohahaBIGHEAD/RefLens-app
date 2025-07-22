@@ -1,0 +1,201 @@
+# ================================================================= #
+#  Monorepo .gitignore for Frontend/Backend project
+#  Combined and adapted from Python/Node.js ignore lists.
+# ================================================================= #
+
+## ------------------
+##  Global / OS / IDE
+## ------------------
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+.DocumentRevisions-V100
+.fseventsd
+.Spotlight-V100
+.TemporaryItems
+.Trashes
+.VolumeIcon.icns
+.com.apple.timemachine.donotpresent
+.AppleDB
+.AppleDesktop
+Network Trash Folder
+Temporary Items
+.apdisk
+*.icloud
+._*
+
+# Windows
+Thumbs.db
+ehthumbs.db
+*.stackdump
+
+# Linux
+*~
+
+# VSCode
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+!.vscode/*.code-snippets
+.history
+
+# JetBrains (PyCharm, WebStorm, etc.)
+.idea/
+
+*.log
+logs/
+
+*.tmp
+*.temp
+temp/
+tmp/
+pids
+*.pid
+*.seed
+*.pid.lock
+
+*.zip
+*.tar.gz
+*.rar
+
+# Firebase (프로젝트 루트에 위치하는 경우가 많음)
+.firebase/
+.firebaserc*
+firebase-debug.log*
+firebase-debug.*.log*
+
+# Netlify
+.netlify
+
+## ------------------
+##  Backend (Python)
+## ------------------
+
+# 경로 지정이 필요한 폴더
+backend/build/
+backend/dist/
+backend/htmlcov/
+backend/cover/
+backend/instance/
+backend/docs/_build/
+backend/target/
+backend/site/
+backend/data/
+backend/.langgraph_api/
+
+# 가상환경
+backend/.env
+backend/.venv
+backend/env/
+backend/venv/
+backend/ENV/
+backend/env.bak/
+backend/venv.bak/
+
+# Python 캐시 및 컴파일 파일
+backend/**/__pycache__/
+*.py[cod]
+*$py.class
+
+# C extensions
+*.so
+
+# Distribution / packaging
+backend/.Python
+backend/develop-eggs/
+backend/downloads/
+backend/eggs/
+backend/.eggs/
+backend/lib/
+backend/lib64/
+backend/parts/
+backend/sdist/
+backend/var/
+backend/wheels/
+backend/share/python-wheels/
+backend/*.egg-info/
+backend/.installed.cfg
+backend/*.egg
+MANIFEST
+
+# Test & Coverage
+backend/.tox/
+backend/.nox/
+backend/.coverage
+backend/.coverage.*
+backend/.cache
+backend/nosetests.xml
+backend/coverage.xml
+backend/*.cover
+backend/*.py,cover
+backend/.hypothesis/
+backend/.pytest_cache/
+
+# 기타
+backend/local_settings.py
+backend/db.sqlite3
+backend/db.sqlite3-journal
+backend/.pdm.toml
+backend/__pypackages__/
+backend/.mypy_cache/
+backend/.pyre/
+backend/.pytype/
+backend/.ruff_cache/
+
+# Poetry: poetry.lock 파일은 협업 시 의존성 버전 통일을 위해 포함하는 것을 권장합니다.
+# poetry.lock
+
+## ------------------
+##  Frontend (Node.js/JavaScript)
+## ------------------
+
+# 의존성 폴더
+frontend/node_modules/
+
+# 빌드 결과물
+frontend/build/
+frontend/dist/
+frontend/.out/
+frontend/.storybook-out/
+frontend/.vite/
+frontend/.capacitor/
+
+# 로그 파일
+frontend/npm-debug.log*
+frontend/yarn-debug.log*
+frontend/yarn-error.log*
+frontend/lerna-debug.log*
+
+# 환경 변수 파일 (중요 정보이므로 Git에 포함하지 않음)
+frontend/.env
+frontend/.env.local
+frontend/.env.development.local
+frontend/.env.test.local
+frontend/.env.production.local
+
+# 테스트 커버리지
+frontend/coverage/
+frontend/*.lcov
+frontend/.nyc_output
+
+# 캐시 파일
+frontend/.cache/
+frontend/.parcel-cache/
+frontend/.eslintcache
+frontend/.npm
+
+# TypeScript 빌드 정보
+*.tsbuildinfo
+
+# package-lock.json: 의존성 트리를 고정시켜주므로 보통 버전 관리에 포함합니다.
+# 만약 제외해야 한다면 아래 줄의 주석을 해제하세요.
+# frontend/package-lock.json
+
+# 기타
+frontend/.node_repl_history
+frontend/*.tgz
+frontend/.yarn-integrity
