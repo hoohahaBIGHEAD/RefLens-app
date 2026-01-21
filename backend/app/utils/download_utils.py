@@ -13,6 +13,9 @@ import requests
 from difflib import SequenceMatcher
 from urllib.parse import quote
 
+# Import unified name matching logic
+from app.utils.name_matching_utils import normalize_text, find_best_nltk_match, ensure_nltk_resources
+
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.chrome.service import Service as ChromeService
@@ -254,10 +257,8 @@ def verify_pdf_content(pdf_path: str, expected_title: str, expected_authors: Lis
             from PyPDF2 import PdfReader
             import re
             
-            # ... (NLTK imports omitted for brevity, logic remains or can be cleaned up) ...
-            # Keep imports here if needed or assume they are at top level. 
-            # For robustness, let's keep the existing dynamic import structure if it was there, 
-            # or better: rely on the fact that we might not have NLTK and use robust fallback.
+            # Ensure NLTK resources are available
+            ensure_nltk_resources()
             
             from difflib import SequenceMatcher
 
@@ -305,19 +306,18 @@ def verify_pdf_content(pdf_path: str, expected_title: str, expected_authors: Lis
                 return False
 
             # --- Similarity Check ---
-            # Optimize cleaning: remove all non-alphanumeric, collapse spaces
-            def clean_str(s):
-                return re.sub(r'[\W_]+', ' ', s).lower().strip()
-                
-            expected_clean = clean_str(expected_title)
-            text_prefix = clean_str(all_text[:3000]) # checking header area
+            # Use unified normalization logic
+            expected_normalized = normalize_text(expected_title)
+            # Check header area (~3000 chars)
+            text_prefix_normalized = normalize_text(all_text[:3000])
 
             # Use SequenceMatcher for title
             # Check if expected title is IN the text (substring match)
-            if expected_clean in text_prefix:
+            if expected_normalized in text_prefix_normalized:
                 title_similarity = 1.0
             else:
-                title_similarity = SequenceMatcher(None, expected_clean, text_prefix).ratio()
+                title_similarity = SequenceMatcher(None, expected_normalized, text_prefix_normalized).ratio()
+
                 # Also check pure substring presence of significant words
                 expected_words = [w for w in expected_clean.split() if len(w) > 3]
                 found_words = [w for w in expected_words if w in text_prefix]
@@ -827,16 +827,33 @@ def crawl_paper(search_query: str, driver: webdriver.Chrome, pdf_base_path: str)
         logger.warning(f"Direct ArXiv download failed for ID {arxiv_id}. Falling back to Google Scholar search.")
     # --- END: Prioritize direct ArXiv download ---
 
-    # 2. Re-check if the file exists (also checked in the Agent, but added here for function's robustness)
-    if os.path.exists(pdf_path):
-        logger.info(f"File '{safe_filename}' already exists (checked at function level).")
+    # 2. Re-check if the file exists using fuzzy matching
+    # Instead of checking only strict filename, check if any file in the directory matches the name
+    existing_files = [f for f in os.listdir(pdf_base_path) if f.lower().endswith('.pdf')]
+    
+    # Try exact match first (fastest)
+    if safe_filename + ".pdf" in existing_files:
+        best_match_path = pdf_path
+    else:
+        # Use NLTK based fuzzy match
+        best_match_name = find_best_nltk_match(safe_filename, existing_files)
+        best_match_path = os.path.join(pdf_base_path, best_match_name) if best_match_name else None
+
+    if best_match_path and os.path.exists(best_match_path):
+        logger.info(f"Existing file found via match: '{best_match_path}' (Original query: '{search_query}')")
         # For existing files, be strict.
-        if verify_pdf_content(pdf_path, title, expected_authors=authors):
-            logger.info(f"Existing file content verification successful: {pdf_path}")
-            return pdf_path
+        if verify_pdf_content(best_match_path, title, expected_authors=authors):
+            logger.info(f"Existing file content verification successful: {best_match_path}")
+            return best_match_path
         else:
-            logger.warning(f"Existing file content verification failed, attempting to re-download: {pdf_path}")
-            _handle_invalid_file(pdf_path)
+            logger.warning(f"Existing file content verification failed for match: {best_match_path}. Attempting to re-download.")
+            # If the fuzzy matched file is WRONG, move it to invalid??
+            # Be careful: Fuzzy match might have picked a WRONG paper.
+            # Only invalidate if we are sure it was SUPPOSED to be this paper.
+            # But here `find_best_nltk_match` gives us the "best candidate". If verification fails, 
+            # it might just be a different paper that matched loosely. 
+            # So, DO NOT invalidate blindly. Just proceed to download new copy.
+            pass
 
     # 3. Execute Google Scholar search
     return _search_and_download_scholar(driver, search_query, pdf_path, title, authors)

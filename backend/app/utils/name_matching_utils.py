@@ -89,12 +89,6 @@ def find_best_nltk_match(new_name: str, existing_names: List[str], threshold: fl
         return None
 
     stop_words = set(stopwords.words('english'))
-    def normalize_text(text: Optional[str]) -> str:
-        if not text:
-            return ""
-        text = re.sub(r'[^\w\s]', ' ', text)
-        tokens = word_tokenize(text.lower())
-        return " ".join([w for w in tokens if w.isalpha() and w not in stop_words and len(w) > 1])
 
     query_parts = _parse_paper_string(new_name)
     norm_query_title = normalize_text(query_parts['title'])
@@ -134,3 +128,20 @@ def find_best_nltk_match(new_name: str, existing_names: List[str], threshold: fl
     else:
         logger.warning(f"Paper name match failed: '{new_name}' (Best similarity: {best_similarity:.4f}, Threshold: {threshold})")
         return None
+
+
+def normalize_text(text: Optional[str]) -> str:
+    """
+    Normalizes text by removing non-alphanumeric characters, converting to lowercase, 
+    and removing stop words.
+    """
+    if not text:
+        return ""
+    
+    # Ensure NLTK resources are ready before using them
+    ensure_nltk_resources()
+    
+    stop_words = set(stopwords.words('english'))
+    text = re.sub(r'[^\w\s]', ' ', text)
+    tokens = word_tokenize(text.lower())
+    return " ".join([w for w in tokens if w.isalpha() and w not in stop_words and len(w) > 1])
