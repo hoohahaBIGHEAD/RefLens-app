@@ -789,6 +789,18 @@ def crawl_paper(search_query: str, driver: webdriver.Chrome, pdf_base_path: str)
     safe_filename = sanitize_filename_for_os(search_query)
     pdf_path = os.path.join(pdf_base_path, f"{safe_filename}.pdf")
 
+    # --- START: Prioritize direct ArXiv download ---
+    # Check if the search query contains an ArXiv ID (e.g., "arXiv:2303.08774")
+    arxiv_id = extract_arxiv_eprint(search_query)
+    if arxiv_id:
+        logger.info(f"Detected ArXiv ID in search query: {arxiv_id}. Prioritizing direct download.")
+        direct_download_path = download_arxiv_direct(arxiv_id, pdf_path)
+        if direct_download_path and os.path.exists(direct_download_path):
+            logger.info(f"Direct ArXiv download successful: {direct_download_path}")
+            return direct_download_path
+        logger.warning(f"Direct ArXiv download failed for ID {arxiv_id}. Falling back to Google Scholar search.")
+    # --- END: Prioritize direct ArXiv download ---
+
     # 2. Re-check if the file exists (also checked in the Agent, but added here for function's robustness)
     if os.path.exists(pdf_path):
         logger.info(f"File '{safe_filename}' already exists (checked at function level).")
@@ -805,15 +817,19 @@ def crawl_paper(search_query: str, driver: webdriver.Chrome, pdf_base_path: str)
                 logger.error(f"Failed to rename invalid PDF file: {str(e)}")
 
     # 3. Execute Google Scholar search
+    return _search_and_download_scholar(driver, search_query, pdf_path, title)
+
+
+def _search_and_download_scholar(driver: webdriver.Chrome, search_query: str, pdf_path: str, title: str) -> Optional[str]:
+    """
+    Helper function to perform search and download from Google Scholar.
+    """
     logger.info(f"Starting search on Google Scholar: {search_query}")
     base_url = "https://scholar.google.com/scholar?q="
     # For the first attempt, search with the full query in double quotes for accuracy
     query_url = base_url + quote(f'"{search_query}"')
     
     try:
-        max_total_time = 180  # Max 3 minutes
-        start_time = time.time()
-        
         try:
             driver.set_page_load_timeout(30)
             driver.get(query_url)
