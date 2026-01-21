@@ -153,7 +153,7 @@ def relocate_spans_in_file(paper_name: str) -> str:
         return f"Failed to relocate spans in '{md_path.name}': {e}"
 
 @tool
-def extract_and_process_toc(paper_name: str) -> str:
+def extract_and_process_toc(paper_name: str, model_name: str = "fast") -> str:
     """
     Intelligently extracts the Table of Contents (TOC) from the entire body of a markdown file,
     analyzes its hierarchical structure, and saves it as a JSON file.
@@ -162,21 +162,22 @@ def extract_and_process_toc(paper_name: str) -> str:
 
     Args:
         paper_name (str): The name of the paper from which to extract the TOC.
+        model_name (str): The name of the model to use for extraction (default: "fast").
     """
     md_path = PROCESSED_MD_DIR / paper_name / f"{paper_name}.md"
     if not md_path.is_file(): return f"Error: Markdown file not found at {md_path}"
     toc_json_path = md_path.parent / f"{paper_name}_toc.json"
     if toc_json_path.is_file(): return f"TOC already exists for '{paper_name}'. Skipping."
-    logger.info(f"Extracting TOC for {md_path}...")
+    logger.info(f"Extracting TOC for {md_path} using model '{model_name}'...")
     try:
         md_content = md_path.read_text(encoding='utf-8')
-        llm_fast = model_manager.get_model("fast")
+        llm = model_manager.get_model("fast", override_model_name=model_name)
         extract_prompt = PromptTemplate.from_template(TOC_EXTRACTION_PROMPT)
-        extract_chain = extract_prompt | llm_fast | StrOutputParser()
+        extract_chain = extract_prompt | llm | StrOutputParser()
         extracted_toc = extract_chain.invoke({"text": md_content})
         logger.info("Step 1: TOC extraction from full text complete.")
         adjust_prompt = PromptTemplate.from_template(TOC_DEPTH_ADJUSTMENT_PROMPT)
-        adjust_chain = adjust_prompt | llm_fast | StrOutputParser()
+        adjust_chain = adjust_prompt | llm | StrOutputParser()
         adjusted_toc = adjust_chain.invoke({"text": extracted_toc})
         logger.info("Step 2: TOC depth adjustment complete.")
         toc_items = [{"level": len(match.group(1)), "content": match.group(2).strip(), "original": match.group(0).strip()} for match in re.finditer(r"^(#+)\s+(.*)", adjusted_toc, re.MULTILINE)]
@@ -238,7 +239,7 @@ def update_markdown_headings(paper_name: str) -> str:
 
 # --- START: Complete overhaul of the extract_reference_section tool logic ---
 @tool
-def extract_reference_section(paper_name: str) -> str:
+def extract_reference_section(paper_name: str, model_name: str = "fast") -> str:
     """
     Intelligently finds the 'References' section by reusing the content of the _toc.json file,
     and saves the content of that section into a separate `_references.md` file.
@@ -246,6 +247,7 @@ def extract_reference_section(paper_name: str) -> str:
 
     Args:
         paper_name (str): The name of the paper from which to extract the reference section.
+        model_name (str): The name of the model to use for extraction (default: "fast").
     """
     md_path = PROCESSED_MD_DIR / paper_name / f"{paper_name}.md"
     toc_json_path = md_path.parent / f"{paper_name}_toc.json"
@@ -254,14 +256,14 @@ def extract_reference_section(paper_name: str) -> str:
     if not md_path.is_file() or not toc_json_path.is_file():
         return f"Error: Required file (md or toc.json) is missing. Check the previous steps for '{paper_name}'."
 
-    logger.info(f"Extracting reference section for '{paper_name}' using '{toc_json_path.name}'...")
+    logger.info(f"Extracting reference section for '{paper_name}' using '{toc_json_path.name}' and model '{model_name}'...")
 
     try:
         md_content = md_path.read_text(encoding='utf-8')
         toc_data = json.loads(toc_json_path.read_text(encoding='utf-8'))
         toc_items = toc_data.get("toc_items", [])
         
-        llm_fast = model_manager.get_model("fast")
+        llm = model_manager.get_model("fast", override_model_name=model_name)
         
         # _detect_reference_heading_from_toc now returns Optional[str] without raising an exception.
         reference_heading = _detect_reference_heading_from_toc(toc_items, llm_fast)

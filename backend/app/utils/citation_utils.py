@@ -119,7 +119,7 @@ def extract_and_save_citations(
                 "refs": refs_object
             })
     
-    # 4. JSON 파일 저장
+    # 4. Save JSON file
     with open(json_output_path, "w", encoding="utf-8") as f:
         json.dump({"citations": all_cited_sentences}, f, ensure_ascii=False, indent=2)
     

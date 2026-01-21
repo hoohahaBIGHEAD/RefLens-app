@@ -19,19 +19,15 @@ PDF_SOURCE_DIR = DATA_DIR / "uploads"
 # Directory where processed markdown files are stored
 PROCESSED_MD_DIR = DATA_DIR / "paper"
 
-# --- START: Directory for Crawled Reference PDF Storage ---
 # Directory where crawled reference PDFs are managed centrally
 CRAWLED_REF_DIR = DATA_DIR / "crawled_references"
-# --- END: Directory for Crawled Reference PDF Storage ---
 
 
 # --- Directory Creation ---
 # Automatically creates directories needed at server startup if they don't exist.
 PDF_SOURCE_DIR.mkdir(parents=True, exist_ok=True)
 PROCESSED_MD_DIR.mkdir(parents=True, exist_ok=True)
-# --- START: New Directory Creation Logic ---
 CRAWLED_REF_DIR.mkdir(parents=True, exist_ok=True)
-# --- END: New Directory Creation Logic ---
 
 # --- User Evaluation Criteria Configuration ---
 # Modify this variable to customize importance assessment criteria
@@ -140,3 +136,6 @@ REFERENCE_SCORE_CRITERIA = {
         }
     }
 }
+
+
+

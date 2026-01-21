@@ -12,47 +12,53 @@ import { marked } from 'marked';
 const MarkdownViewer = ({ content }) => {
     const htmlContent = marked(content);
     return (
-        <div 
-            style={{ 
-                width: '100%', 
+        <div
+            style={{
+                width: '100%',
                 maxHeight: '200px', // Increased height
                 overflowY: 'auto', // Added scroll
-                backgroundColor: 'var(--subtle-bg)', 
-                border: '1px solid var(--border-color)', 
-                borderRadius: '0.5rem', 
+                backgroundColor: 'var(--subtle-bg)',
+                border: '1px solid var(--border-color)',
+                borderRadius: '0.5rem',
                 padding: '1rem', // Added padding
                 lineHeight: '1.6' // Added line spacing
             }}
-            dangerouslySetInnerHTML={{ __html: htmlContent }} 
+            dangerouslySetInnerHTML={{ __html: htmlContent }}
         />
     );
 };
 
 const PDFUploadPage = ({ onAnalysisComplete, onFileChange, theme, onThemeToggle, onFontSizeIncrease, onFontSizeDecrease, onFontSizeReset, fontSize }) => {
-    
+
     const [selectedFile, setSelectedFile] = useState(null);
     const [citationPrompt, setCitationPrompt] = useState(T.defaultCitationPrompt); // Citation prompt
-    
+
     // Custom success state management
     const [isSubmitting, setIsSubmitting] = useState(false);
-    
+
     // Stage 1 analysis result storage
     const [firstStageResult, setFirstStageResult] = useState(null);
 
     // WebSocket and state management
     const [clientId, setClientId] = useState(null);
     const { statusHistory, isConnected } = useStatusSocket(clientId);
-    
+
     // Reference prompt configuration
     const [userLevel, setUserLevel] = useState('expert');
     const [analysisFocus, setAnalysisFocus] = useState('comprehensive');
     const [targetAudience, setTargetAudience] = useState('reviewer');
     const [referencePrompt, setReferencePrompt] = useState(T.defaultReferencePrompt);
-    
+    const [useFastMode, setUseFastMode] = useState(true); // Default to Fast Mode
+
+    // Model Selection State
+    const [modelSelectionMode, setModelSelectionMode] = useState('basic'); // 'basic' | 'advanced'
+    const [reasoningModel, setReasoningModel] = useState('gemini-2.5-flash');
+    const [extractionModel, setExtractionModel] = useState('gemini-2.5-flash');
+
     // Collapsible sections
     const [citationPromptExpanded, setCitationPromptExpanded] = useState(false);
     const [referencePromptExpanded, setReferencePromptExpanded] = useState(false);
-    
+
     const fileInputRef = useRef(null);
 
     const handleFileSelect = (file) => {
@@ -120,7 +126,7 @@ const PDFUploadPage = ({ onAnalysisComplete, onFileChange, theme, onThemeToggle,
         }
 
         // **2. Change button state to 'submitting'.**
-        setIsSubmitting(true); 
+        setIsSubmitting(true);
 
         // **3. Create FormData object to send to the backend.**
         const formData = new FormData();
@@ -142,7 +148,7 @@ const PDFUploadPage = ({ onAnalysisComplete, onFileChange, theme, onThemeToggle,
                 setFirstStageResult(result); // Save stage 1 results
                 alert(`Analysis Stage 1 Complete: ${result.message}`);
             }
-             else {
+            else {
                 const errorData = await response.json();
                 alert(`Upload failed: ${errorData.detail || 'An error occurred on the server.'}`);
                 console.error("Server response error:", errorData);
@@ -153,7 +159,7 @@ const PDFUploadPage = ({ onAnalysisComplete, onFileChange, theme, onThemeToggle,
             console.error('Fetch API error:', error);
         } finally {
             // **5. Revert button state.**
-            setIsSubmitting(false); 
+            setIsSubmitting(false);
         }
     };
 
@@ -175,6 +181,11 @@ const PDFUploadPage = ({ onAnalysisComplete, onFileChange, theme, onThemeToggle,
                     analysis_focus: analysisFocus,
                     target_audience: targetAudience,
                     reference_prompt: referencePrompt,
+                    use_fast_reference_parsing: useFastMode,
+                    ai_model_config: modelSelectionMode === 'advanced' ? {
+                        reasoning_model: reasoningModel,
+                        extraction_model: extractionModel
+                    } : null
                 }),
             });
 
@@ -245,7 +256,7 @@ const PDFUploadPage = ({ onAnalysisComplete, onFileChange, theme, onThemeToggle,
             // setFullData(citationData.results); // Removed as per new_code
             // setActiveFilters({}); // Removed as per new_code
         }
-        
+
         if (referenceData && referenceData.metadata && referenceData.reference_analyses) {
             // Update reference data metadata with current configuration
             const updatedReferenceMetadata = {
@@ -259,21 +270,21 @@ const PDFUploadPage = ({ onAnalysisComplete, onFileChange, theme, onThemeToggle,
             const transformedData = Object.entries(referenceData.reference_analyses).map(([paperTitle, analysis]) => ({
                 paperTitle,
                 ...analysis,
-                totalScore: (analysis.background_priority_score || 0) + 
-                            (analysis.method_priority_score || 0) + 
-                            (analysis.result_comparison_priority_score || 0)
+                totalScore: (analysis.background_priority_score || 0) +
+                    (analysis.method_priority_score || 0) +
+                    (analysis.result_comparison_priority_score || 0)
             }));
             // setReportData(transformedData); // Removed as per new_code
             // setReferenceActiveFilters({}); // Removed as per new_code
         }
-        
+
         // Hide upload page and show results
         // setShowUploadPage(false); // Removed as per new_code
     };
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', width: '100%', minHeight: '100vh', padding: '1rem' }}>
-             <StickyControls 
+            <StickyControls
                 onThemeToggle={onThemeToggle}
                 theme={theme}
                 isReportLoaded={false}
@@ -284,7 +295,7 @@ const PDFUploadPage = ({ onAnalysisComplete, onFileChange, theme, onThemeToggle,
             />
             {/* --- Use custom form submission handler --- */}
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', width: '100%', maxWidth: '1280px', padding: '0 1rem' }}>
-                <Header 
+                <Header
                     title={T.pdfUploadTitle}
                     subtitle={T.pdfUploadSubtitle}
                     fontSize={fontSize}
@@ -298,7 +309,7 @@ const PDFUploadPage = ({ onAnalysisComplete, onFileChange, theme, onThemeToggle,
                     <p style={{ color: 'var(--text-color-light)', marginBottom: '1.5rem', fontSize: `${1 * fontSize}rem`, lineHeight: '1.6' }}>
                         {T.serviceExplanation}
                     </p>
-                    
+
                     {/* Usage Instructions */}
                     <div style={{ textAlign: 'left', backgroundColor: 'var(--subtle-bg)', padding: '1.5rem', borderRadius: '0.5rem', border: '1px solid var(--border-color)' }}>
                         <h3 style={{ fontSize: `${1.125 * fontSize}rem`, fontWeight: '600', marginBottom: '1rem', color: 'var(--text-color)' }}>
@@ -315,13 +326,13 @@ const PDFUploadPage = ({ onAnalysisComplete, onFileChange, theme, onThemeToggle,
 
                 {/* View Sample Analysis Button */}
                 <div className="card" style={{ width: '100%', marginBottom: '1.5rem', textAlign: 'center' }}>
-                    <div style={{display: 'flex', gap: '1rem'}}>
-                        <button 
+                    <div style={{ display: 'flex', gap: '1rem' }}>
+                        <button
                             type="button"
                             onClick={handleViewSample}
-                            style={{ 
+                            style={{
                                 flex: 1,
-                                fontSize: `${1.125 * fontSize}rem`, 
+                                fontSize: `${1.125 * fontSize}rem`,
                                 padding: '1rem',
                                 cursor: 'pointer',
                                 backgroundColor: 'var(--subtle-bg)',
@@ -333,12 +344,12 @@ const PDFUploadPage = ({ onAnalysisComplete, onFileChange, theme, onThemeToggle,
                         >
                             {T.viewSampleBtn}
                         </button>
-                        <button 
+                        <button
                             type="button"
                             onClick={handlePreviousAnalysisClick}
-                            style={{ 
+                            style={{
                                 flex: 1,
-                                fontSize: `${1.125 * fontSize}rem`, 
+                                fontSize: `${1.125 * fontSize}rem`,
                                 padding: '1rem',
                                 cursor: 'pointer',
                                 backgroundColor: 'var(--subtle-bg)',
@@ -363,7 +374,7 @@ const PDFUploadPage = ({ onAnalysisComplete, onFileChange, theme, onThemeToggle,
                 />
 
                 {/* PDF Upload Section */}
-                <PDFUploadComponent 
+                <PDFUploadComponent
                     onFileSelect={handleFileSelect}
                     selectedFile={selectedFile}
                     isAnalyzing={isSubmitting}
@@ -372,11 +383,11 @@ const PDFUploadPage = ({ onAnalysisComplete, onFileChange, theme, onThemeToggle,
 
                 {/* Citation Prompt Section - Collapsible */}
                 <div className="card" style={{ width: '100%', marginBottom: '1.5rem' }}>
-                    <button 
+                    <button
                         type="button"
                         onClick={() => setCitationPromptExpanded(!citationPromptExpanded)}
-                        style={{ 
-                            width: '100%', 
+                        style={{
+                            width: '100%',
                             textAlign: 'left',
                             background: 'none',
                             border: 'none',
@@ -419,11 +430,11 @@ const PDFUploadPage = ({ onAnalysisComplete, onFileChange, theme, onThemeToggle,
 
                 {/* Reference Prompt Configuration Section - Collapsible */}
                 <div className="card" style={{ width: '100%', marginBottom: '1.5rem' }}>
-                    <button 
+                    <button
                         type="button"
                         onClick={() => setReferencePromptExpanded(!referencePromptExpanded)}
-                        style={{ 
-                            width: '100%', 
+                        style={{
+                            width: '100%',
                             textAlign: 'left',
                             background: 'none',
                             border: 'none',
@@ -442,7 +453,7 @@ const PDFUploadPage = ({ onAnalysisComplete, onFileChange, theme, onThemeToggle,
                             {referencePromptExpanded ? '▼' : '▶'}
                         </span>
                     </button>
-                    
+
                     {referencePromptExpanded && (
                         <>
                             {/* Configuration dropdowns */}
@@ -469,7 +480,7 @@ const PDFUploadPage = ({ onAnalysisComplete, onFileChange, theme, onThemeToggle,
                                         <option value="expert">{T.userLevels.expert}</option>
                                     </select>
                                 </div>
-                                
+
                                 <div>
                                     <label style={{ display: 'block', marginBottom: '0.5rem', fontWeight: '600', fontSize: `${0.875 * fontSize}rem` }}>
                                         {T.analysisFocusLabel}
@@ -493,7 +504,7 @@ const PDFUploadPage = ({ onAnalysisComplete, onFileChange, theme, onThemeToggle,
                                         <option value="validation">{T.analysisFocus.validation}</option>
                                     </select>
                                 </div>
-                                
+
                                 <div>
                                     <label style={{ display: 'block', marginBottom: '0.5rem', fontWeight: '600', fontSize: `${0.875 * fontSize}rem` }}>
                                         {T.targetAudienceLabel}
@@ -518,7 +529,7 @@ const PDFUploadPage = ({ onAnalysisComplete, onFileChange, theme, onThemeToggle,
                                     </select>
                                 </div>
                             </div>
-                            
+
                             {/* Reference prompt textarea */}
                             <div>
                                 <label style={{ display: 'block', marginBottom: '0.5rem', fontWeight: '600', fontSize: `${0.875 * fontSize}rem` }}>
@@ -546,7 +557,7 @@ const PDFUploadPage = ({ onAnalysisComplete, onFileChange, theme, onThemeToggle,
                         </>
                     )}
                 </div>
-                
+
                 {/* --- Analysis Start Buttons --- */}
                 {!firstStageResult ? (
                     <div className="card" style={{ width: '100%', textAlign: 'center' }}>
@@ -584,13 +595,114 @@ const PDFUploadPage = ({ onAnalysisComplete, onFileChange, theme, onThemeToggle,
                                 </p>
                             </div>
                         )}
+                        <div style={{ marginBottom: '1.5rem', textAlign: 'left', backgroundColor: 'var(--subtle-bg)', padding: '1rem', borderRadius: '0.5rem', border: '1px solid var(--border-color)' }}>
+                            <h3 style={{ fontSize: `${1 * fontSize}rem`, fontWeight: 'bold', marginBottom: '0.5rem' }}>AI Model Settings</h3>
+
+                            {/* Mode Selection Tabs */}
+                            <div style={{ display: 'flex', gap: '1rem', marginBottom: '1rem', borderBottom: '1px solid var(--border-color)' }}>
+                                <button
+                                    onClick={() => setModelSelectionMode('basic')}
+                                    style={{
+                                        padding: '0.5rem 1rem',
+                                        background: 'none',
+                                        border: 'none',
+                                        borderBottom: modelSelectionMode === 'basic' ? '2px solid var(--accent-color)' : 'none',
+                                        fontWeight: modelSelectionMode === 'basic' ? 'bold' : 'normal',
+                                        cursor: 'pointer',
+                                        color: 'var(--text-color)'
+                                    }}
+                                >
+                                    Basic View
+                                </button>
+                                <button
+                                    onClick={() => setModelSelectionMode('advanced')}
+                                    style={{
+                                        padding: '0.5rem 1rem',
+                                        background: 'none',
+                                        border: 'none',
+                                        borderBottom: modelSelectionMode === 'advanced' ? '2px solid var(--accent-color)' : 'none',
+                                        fontWeight: modelSelectionMode === 'advanced' ? 'bold' : 'normal',
+                                        cursor: 'pointer',
+                                        color: 'var(--text-color)'
+                                    }}
+                                >
+                                    Advanced View
+                                </button>
+                            </div>
+
+                            {/* Basic View Content */}
+                            {modelSelectionMode === 'basic' && (
+                                <div>
+                                    <label style={{ display: 'flex', alignItems: 'center', cursor: 'pointer', fontSize: `${0.875 * fontSize}rem`, color: 'var(--text-color)' }}>
+                                        <input
+                                            type="checkbox"
+                                            checked={useFastMode}
+                                            onChange={(e) => setUseFastMode(e.target.checked)}
+                                            style={{ marginRight: '0.5rem', width: '1.2rem', height: '1.2rem' }}
+                                        />
+                                        <span style={{ fontWeight: 'bold' }}>Use Fast Analysis Mode (Default)</span>
+                                        <span style={{ marginLeft: '0.5rem', fontSize: '0.8rem', color: 'var(--text-color-light)' }}>(Uses PyPDF2 for faster processing)</span>
+                                    </label>
+                                </div>
+                            )}
+
+                            {/* Advanced View Content */}
+                            {modelSelectionMode === 'advanced' && (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                                        <div>
+                                            <label style={{ display: 'block', marginBottom: '0.5rem', fontWeight: '600', fontSize: `${0.875 * fontSize}rem` }}>
+                                                Reasoning Model (Agents)
+                                            </label>
+                                            <select
+                                                value={reasoningModel}
+                                                onChange={(e) => setReasoningModel(e.target.value)}
+                                                style={{ width: '100%', padding: '0.5rem', borderRadius: '0.375rem', border: '1px solid var(--border-color)', backgroundColor: 'var(--card-bg-color)', color: 'var(--text-color)' }}
+                                            >
+                                                <option value="gemini-2.5-flash">Gemini 2.5 Flash (Balanced - Recommended)</option>
+                                                <option value="gemini-2.0-flash-thinking-exp">Gemini 2.0 Flash Thinking (Enhanced Reasoning)</option>
+                                                <option value="gemini-2.5-pro">Gemini 2.5 Pro (High Intelligence)</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label style={{ display: 'block', marginBottom: '0.5rem', fontWeight: '600', fontSize: `${0.875 * fontSize}rem` }}>
+                                                Extraction Model (Tools)
+                                            </label>
+                                            <select
+                                                value={extractionModel}
+                                                onChange={(e) => setExtractionModel(e.target.value)}
+                                                style={{ width: '100%', padding: '0.5rem', borderRadius: '0.375rem', border: '1px solid var(--border-color)', backgroundColor: 'var(--card-bg-color)', color: 'var(--text-color)' }}
+                                            >
+                                                <option value="gemini-2.5-flash">Gemini 2.5 Flash (Fastest)</option>
+                                                <option value="gemini-2.0-flash-exp">Gemini 2.0 Flash Exp</option>
+                                                <option value="gemini-1.5-flash">Gemini 1.5 Flash</option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '1rem' }}>
+                                        <label style={{ display: 'flex', alignItems: 'center', cursor: 'pointer', fontSize: `${0.875 * fontSize}rem`, color: 'var(--text-color)' }}>
+                                            <input
+                                                type="checkbox"
+                                                checked={useFastMode}
+                                                onChange={(e) => setUseFastMode(e.target.checked)}
+                                                style={{ marginRight: '0.5rem', width: '1.2rem', height: '1.2rem' }}
+                                            />
+                                            <span style={{ fontWeight: 'bold' }}>Use Fast Analysis Mode Strategy</span>
+                                            <span style={{ marginLeft: '0.5rem', fontSize: '0.8rem', color: 'var(--text-color-light)' }}>(Skips deep PDF structure analysis)</span>
+                                        </label>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
                         <button
                             type="button"
                             onClick={handlePreAnalysisCheck}
                             disabled={isSubmitting}
                             style={{
                                 width: '100%',
-                                marginTop: '1rem',
+                                marginTop: '0.5rem',
                                 fontSize: `${1.125 * fontSize}rem`,
                                 padding: '1rem',
                                 cursor: isSubmitting ? 'not-allowed' : 'pointer',
@@ -605,13 +717,13 @@ const PDFUploadPage = ({ onAnalysisComplete, onFileChange, theme, onThemeToggle,
                         </button>
                     </div>
                 )}
-                
+
                 {/* Status Display Section - Always Visible */}
                 <div className="card" style={{ width: '100%', marginBottom: '1.5rem' }}>
                     <StatusDisplay statusHistory={statusHistory} />
                 </div>
 
-                 <ServiceIntro fontSize={fontSize} />
+                <ServiceIntro fontSize={fontSize} />
             </div>
         </div>
     );

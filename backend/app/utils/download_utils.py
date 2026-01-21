@@ -34,7 +34,7 @@ except ImportError:
 
 logger = logging.getLogger("utils.download_utils")
 
-# --- Add crawler settings ---
+# Crawler settings
 CRAWLER_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36"
 CRAWLER_TIMEOUT = 30
 CRAWLER_RETRY_COUNT = 2
@@ -145,7 +145,7 @@ def download_pdf(url: str, output_path: str, retry_count: int = 3, timeout: int 
             logger.info(f"Attempting to download PDF {attempt+1}/{retry_count}: {url}")
             session = requests.Session()
             
-            # Application of Cookies (Sync from Selenium)
+            # Apply cookies (Sync from Selenium)
             if cookies:
                 for cookie in cookies:
                     session.cookies.set(cookie['name'], cookie['value'])
@@ -810,7 +810,7 @@ def crawl_paper(search_query: str, driver: webdriver.Chrome, pdf_base_path: str)
     safe_filename = sanitize_filename_for_os(search_query)
     pdf_path = os.path.join(pdf_base_path, f"{safe_filename}.pdf")
 
-    # --- START: Prioritize direct ArXiv download ---
+    # Prioritize direct ArXiv download
     # Check if the search query contains an ArXiv ID (e.g., "arXiv:2303.08774")
     arxiv_id = extract_arxiv_eprint(search_query)
     if arxiv_id:
@@ -825,7 +825,7 @@ def crawl_paper(search_query: str, driver: webdriver.Chrome, pdf_base_path: str)
             
             return direct_download_path
         logger.warning(f"Direct ArXiv download failed for ID {arxiv_id}. Falling back to Google Scholar search.")
-    # --- END: Prioritize direct ArXiv download ---
+
 
     # 2. Re-check if the file exists using fuzzy matching
     # Instead of checking only strict filename, check if any file in the directory matches the name
@@ -946,9 +946,9 @@ def _search_and_download_scholar(driver: webdriver.Chrome, search_query: str, pd
             target_link = None
             for link in potential_links:
                 txt = link.text.lower()
-                if ("versions" in txt or "버전" in txt or 
-                    "results" in txt or "결과" in txt or
-                    "show" in txt or "표시" in txt or
+                if ("versions" in txt or "버전" in txt or  # 'Version' (Korean)
+                    "results" in txt or "결과" in txt or  # 'Results' (Korean)
+                    "show" in txt or "표시" in txt or    # 'Show' (Korean)
                     "see" in txt):
                     target_link = link
                     break
@@ -977,7 +977,7 @@ def _search_and_download_scholar(driver: webdriver.Chrome, search_query: str, pd
         if not pdf_links:
              try:
                 first_result = driver.find_element(By.CSS_SELECTOR, "div.gs_r")
-                if "[CITATION]" in first_result.text.upper() or "[인용]" in first_result.text:
+                if "[CITATION]" in first_result.text.upper() or "[인용]" in first_result.text:  # '[Citation]' (Korean)
                    logger.warning(f"Result for '{title}' likely a CITATION ONLY entry (No direct link).")
                 else:
                    logger.warning(f"Could not find PDF links for '{search_query}'.")
@@ -1003,7 +1003,7 @@ def _search_and_download_scholar(driver: webdriver.Chrome, search_query: str, pd
         except NameError: # If stop_captcha_monitor is not defined
             pass
 
-# --- START: Modify the return value of the save_reference_failed_file function ---
+
 def save_reference_failed_file(failed_papers: List[Dict], md_base_path: str, paper_id: str) -> Optional[str]:
     """
     Saves the list of failed crawls to a markdown file and returns the file path on success.
@@ -1052,4 +1052,4 @@ def save_reference_failed_file(failed_papers: List[Dict], md_base_path: str, pap
     except Exception as e:
         logger.error(f"An error occurred while saving the list of failed references: {str(e)}")
         return None
-# --- END: Modify the return value of the save_reference_failed_file function ---
+

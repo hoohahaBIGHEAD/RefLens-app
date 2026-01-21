@@ -1,4 +1,5 @@
 # app/agents/sentence_verification_agent.py
+from langsmith import traceable
 
 import asyncio
 import json
@@ -48,7 +49,7 @@ def _clean_citation_text(text: str) -> str:
     return ' '.join(cleaned.split())
 
 async def _process_single_pair(
-    citation_obj: Dict, ref_id: str, ref_entry: Dict, ref_content: str, chain: Runnable, language: str = "English", user_evaluation_criteria: str = ""
+    citation_obj: Dict, ref_id: str, ref_entry: Dict, ref_content: str, chain: Runnable, language: str = "English", user_evaluation_criteria: str = "", paper_name: str = ""
 ) -> Dict[str, Any]:
     """Analyze a single (citation, reference) pair using LLM with user-specific evaluation criteria."""
     result_base = {
@@ -75,9 +76,17 @@ async def _process_single_pair(
             "USER_EVALUATION_CRITERIA": user_evaluation_criteria,
         }
         
-        parsed_output = await chain.ainvoke(llm_input)
+        parsed_output = await chain.ainvoke(llm_input, config={
+            "metadata": {
+                "paper_name": paper_name,
+                "ref_id": ref_id,
+                "ref_title": filtered_ref_entry.get("title"),
+                "agent": "SentenceVerificationAgent"
+            },
+            "tags": ["verification", "sentence-level"]
+        })
         
-        # --- START: Resolve 'dict' object has no attribute 'dict' error ---
+        # Resolve 'dict' object has no attribute 'dict' error
         # Handle both cases where the parser returns a Pydantic model object or a pure dictionary.
         update_data = {}
         if isinstance(parsed_output, BaseModel): # If it is a Pydantic model object
@@ -94,7 +103,7 @@ async def _process_single_pair(
         
         result_base.update(update_data)
         result_base["raw_analysis"] = update_data # Save the full analysis result
-        # --- END: Resolve error ---
+        # Resolve error end
 
         result_base["processed"] = True
         return result_base
@@ -137,7 +146,13 @@ async def _run_verification_in_batches(tasks: List, batch_size: int, delay_secon
     logger.info("All batch processing completed.")
     return all_results
 
-def sentence_verification_agent_node(state: AgentState, language: str = "English", user_prompt: str | None = None) -> dict:
+@traceable(name="Sentence Verification Agent", tags=["agent"])
+def sentence_verification_agent_node(
+    state: AgentState, 
+    language: str = "English", 
+    user_prompt: str | None = None,
+    model_name: str = "standard"
+) -> dict:
     """
     ## SentenceVerificationAgent: Core brain for final report generation
     
@@ -150,6 +165,7 @@ def sentence_verification_agent_node(state: AgentState, language: str = "English
         state: Current agent state
         language: Language for writing summaries and classification reasoning (default: "English")
         user_prompt: Custom user-provided prompt for evaluation criteria.
+        model_name: The name of the model to use for analysis (default: "standard").
     """
     paper_name = state.get("current_paper_name")
     if not paper_name:
@@ -197,11 +213,11 @@ def sentence_verification_agent_node(state: AgentState, language: str = "English
         prompt = ChatPromptTemplate.from_template(SENTENCE_VERIFICATION_PROMPT).partial(
             format_instructions=parser.get_format_instructions()
         )
-        model = model_manager.get_model("standard")
+        model = model_manager.get_model("standard", override_model_name=model_name)
         chain = prompt | model | parser
 
         tasks = [
-            _process_single_pair(c, ref_id, r, ref_contents[ref_id], chain, language, user_prompt)
+            _process_single_pair(c, ref_id, r, ref_contents[ref_id], chain, language, user_prompt, paper_name=paper_name)
             for c in citations
             for ref_id, r in c.get("refs", {}).items()
             if ref_id in ref_contents
@@ -234,7 +250,11 @@ def sentence_verification_agent_node(state: AgentState, language: str = "English
             "results": results
         }
         
-        processed_path = paper_dir / f"{paper_name}_processed_citations.json"
+        # Use results directory
+        results_dir = paper_dir / "results"
+        results_dir.mkdir(parents=True, exist_ok=True)
+        
+        processed_path = results_dir / "citations.json"
         processed_path.write_text(json.dumps(processed_results, indent=2, ensure_ascii=False), encoding="utf-8")
         
         # Update state

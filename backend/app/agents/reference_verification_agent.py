@@ -1,4 +1,5 @@
 # app/agents/reference_verification_agent.py
+from langsmith import traceable
 
 import json
 import logging
@@ -217,7 +218,8 @@ async def _analyze_single_reference(
     chain: Runnable,
     authors: List[str],
     config: Dict[str, Any],
-    language: str = "English"
+    language: str = "English",
+    paper_name: str = ""
 ) -> Dict[str, Any]:
     """Perform comprehensive analysis for a single referenced paper."""
     
@@ -236,7 +238,14 @@ async def _analyze_single_reference(
             "ANALYSIS_LANGUAGE": language
         }
         
-        parsed_output = await chain.ainvoke(llm_input)
+        parsed_output = await chain.ainvoke(llm_input, config={
+            "metadata": {
+                "paper_name": paper_name,
+                "ref_title": ref_title,
+                "agent": "ReferenceVerificationAgent"
+            },
+            "tags": ["verification", "reference-level"]
+        })
         
         if isinstance(parsed_output, BaseModel):
             if hasattr(parsed_output, 'model_dump'):
@@ -291,7 +300,8 @@ async def _analyze_single_reference_with_error_handling(
     chain: Runnable,
     authors: List[str],
     config: Dict[str, Any],
-    language: str = "English"
+    language: str = "English",
+    paper_name: str = ""
 ) -> Dict[str, Any]:
     """Wrapper for _analyze_single_reference with comprehensive error handling for batch processing."""
     
@@ -303,7 +313,8 @@ async def _analyze_single_reference_with_error_handling(
             chain=chain,
             authors=authors,
             config=config,
-            language=language
+            language=language,
+            paper_name=paper_name
         )
         # Add ref_title to result for tracking
         result["ref_title"] = ref_title
@@ -318,13 +329,15 @@ async def _analyze_single_reference_with_error_handling(
             "user_specific_guidance": "Analysis error occurred." if language == "English" else "An analysis error occurred."
         }
 
+@traceable(name="Reference Verification Agent", tags=["agent"])
 async def reference_verification_agent_node(
     state: AgentState, 
     language: str = "English",
     user_level: str | None = None,
     analysis_focus: str | None = None,
     target_audience: str | None = None,
-    user_prompt: str | None = None
+    user_prompt: str | None = None,
+    model_name: str = "standard"
 ) -> dict:
     """
     ## ReferenceVerificationAgent: Comprehensive analysis by referenced paper with parallel processing
@@ -340,6 +353,7 @@ async def reference_verification_agent_node(
         analysis_focus: The primary focus of the analysis (e.g., 'Methodology').
         target_audience: The intended audience for the report (e.g., 'Reviewer').
         user_prompt: Custom user-provided prompt for evaluation criteria.
+        model_name: The name of the model to use for analysis (default: "standard").
     """
     paper_name = state.get("current_paper_name")
     if not paper_name:
@@ -363,7 +377,7 @@ async def reference_verification_agent_node(
         "analysis_focus": analysis_focus or REFERENCE_ANALYSIS_CONFIG.get("analysis_focus", "Comprehensive"),
         "evaluation_criteria": user_prompt or REFERENCE_ANALYSIS_CONFIG.get("evaluation_criteria", "")
     }
-    logger.info(f"Reference analysis starting with config: {config}")
+    logger.info(f"Reference analysis starting with config: {config} and model '{model_name}'")
 
 
     try:
@@ -422,7 +436,7 @@ async def reference_verification_agent_node(
         prompt = ChatPromptTemplate.from_template(REFERENCE_ANALYSIS_PROMPT).partial(
             FORMAT_INSTRUCTIONS=parser.get_format_instructions()
         )
-        model = model_manager.get_model("standard")
+        model = model_manager.get_model("standard", override_model_name=model_name)
         chain = prompt | model | parser
 
         # Create analysis tasks for parallel processing
@@ -439,7 +453,8 @@ async def reference_verification_agent_node(
                 chain=chain,
                 authors=reference_contents[ref_title]["authors"],
                 config=config,
-                language=language
+                language=language,
+                paper_name=paper_name
             )
             analysis_tasks.append(task)
 
@@ -486,7 +501,9 @@ async def reference_verification_agent_node(
         # Save file asynchronously
         paper_dir = await _find_paper_directory(paper_name)
         if paper_dir:
-            output_path = paper_dir / f"{paper_name}_reference_analyses.json"
+            results_dir = paper_dir / "results"
+            results_dir.mkdir(parents=True, exist_ok=True)
+            output_path = results_dir / "verification_report.json"
             await _write_file_async(output_path, json.dumps(output, indent=2, ensure_ascii=False))
             logger.info(f"Reference analysis report saved to {output_path}")
         else:

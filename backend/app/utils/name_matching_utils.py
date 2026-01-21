@@ -13,7 +13,7 @@ from nltk.metrics.distance import edit_distance
 logger = logging.getLogger(__name__)
 
 
-# --- START: Thread-Safe NLTK resource loading logic implementation ---
+# Thread-Safe NLTK resource loading logic implementation
 _nltk_lock = threading.Lock()
 _nltk_resources_ensured = False
 
@@ -53,7 +53,7 @@ def ensure_nltk_resources():
 
 # Run this only once when the module is imported to prepare resources in advance.
 ensure_nltk_resources()
-# --- END: Thread-Safe NLTK resource loading logic implementation ---
+# Thread-Safe NLTK resource loading logic implementation end
 
 
 def _parse_paper_string(name: str) -> Dict[str, Optional[str]]:

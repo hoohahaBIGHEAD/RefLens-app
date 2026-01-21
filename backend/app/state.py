@@ -12,7 +12,5 @@ class AgentState(TypedDict):
     sender: str
     current_paper_name: Optional[str]
     files: Optional[List[Any]]
-    # --- START: Add state for name mapping ---
-    # key: query name, value: canonical name used in the actual file system
+    # Name mapping: key=query name, value=canonical name used in the actual file system
     name_mapping: Optional[Dict[str, str]]
-    # --- END: Add state for name mapping ---

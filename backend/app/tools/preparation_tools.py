@@ -4,6 +4,7 @@ import subprocess
 import sys
 import logging
 import shutil
+import PyPDF2 
 from pathlib import Path
 from langchain_core.tools import tool
 from app.config import PDF_SOURCE_DIR, PROCESSED_MD_DIR, CRAWLED_REF_DIR
@@ -11,29 +12,88 @@ from app.config import PDF_SOURCE_DIR, PROCESSED_MD_DIR, CRAWLED_REF_DIR
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
-@tool
-def convert_pdf_to_md(pdf_name: str, is_ref: bool = False, force_reprocess: bool = False) -> str:
+def convert_pdf_to_md_fast(pdf_path: Path, output_md_path: Path) -> bool:
     """
-    Converts a PDF file with the specified name to a markdown (.md) file using the `marker-pdf` library.
+    Converts PDF to Markdown using PyPDF2 (Fast Mode).
+    Text is extracted page by page and simply appended.
+    Metadata '<!-- info: generator=pypdf -->' is added at the top.
+    """
+    try:
+        text_content = []
+        text_content.append("<!-- info: generator=pypdf -->")
+        text_content.append(f"# {pdf_path.stem}") # Add title as H1
+        
+        with open(pdf_path, 'rb') as f:
+            reader = PyPDF2.PdfReader(f)
+            num_pages = len(reader.pages)
+            logger.info(f"Fast converting '{pdf_path.name}' ({num_pages} pages) using PyPDF2...")
+            
+            for i, page in enumerate(reader.pages):
+                page_text = page.extract_text()
+                if page_text:
+                    text_content.append(f"\n\n## Page {i+1}\n\n")
+                    text_content.append(page_text)
+        
+        output_md_path.parent.mkdir(parents=True, exist_ok=True)
+        output_md_path.write_text("\n".join(text_content), encoding='utf-8')
+        return True
+    except Exception as e:
+        logger.error(f"Fast conversion failed for '{pdf_path.name}': {e}", exc_info=True)
+        return False
+
+@tool
+def convert_pdf_to_md(pdf_name: str, is_ref: bool = False, force_reprocess: bool = False, use_fast_mode: bool = False) -> str:
+    """
+    Converts a PDF file with the specified name to a markdown (.md) file using `marker-pdf` (default) or `PyPDF2` (fast mode).
     This tool is the **very first step** of the entire data processing pipeline.
-    Upon successful conversion, a base `.md` file for subsequent tasks and an `_init.md` file for preserving the original are created.
+    
+    Smart Skip/Upgrade Logic:
+    - If file exists with 'generator=pypdf' and request is for 'marker' (slow) -> UPGRADE (Reforce conversion).
+    - If file exists with 'generator=marker' and request is for 'pypdf' (fast) -> PRESERVE (Skip conversion).
+    - If generators match -> Follow `force_reprocess`.
 
     Args:
         pdf_name (str): The name of the PDF file to convert (without extension).
         is_ref (bool): If True, finds the PDF in the reference directory; if False, finds it in the main upload directory.
-        force_reprocess (bool): If True, forces reconversion even if an .md file already exists.
+        force_reprocess (bool): If True, forces reconversion even if an .md file already exists (subject to Smart Logic).
+        use_fast_mode (bool): If True, uses PyPDF2 for faster but less structured extraction (Reference Only).
     """
-    logger.info(f"--- Starting 'convert_pdf_to_md' for: '{pdf_name}' (is_ref: {is_ref}, force_reprocess: {force_reprocess}) ---")
+    logger.info(f"--- Starting 'convert_pdf_to_md' for: '{pdf_name}' (is_ref: {is_ref}, force: {force_reprocess}, fast: {use_fast_mode}) ---")
 
     processed_dir = PROCESSED_MD_DIR / pdf_name
     original_md_path = processed_dir / f"{pdf_name}.md"
     init_marker_path = processed_dir / f"{pdf_name}_init.md"
 
-    # 1. Check if already converted (only if force_reprocess is False)
-    if not force_reprocess and original_md_path.is_file():
-        message = f"INFO: '{pdf_name}' already appears to be converted. Skipping conversion."
-        logger.info(message)
-        return message
+    # --- Smart Skip/Upgrade Logic ---
+    if original_md_path.is_file():
+        try:
+            # Read only the first few bytes/lines to check generator
+            with open(original_md_path, 'r', encoding='utf-8') as f:
+                first_line = f.readline().strip()
+            
+            is_fast_file = "generator=pypdf" in first_line
+            is_marker_file = "generator=marker" in first_line or not is_fast_file # Assume non-tagged files are marker (legacy)
+            
+            should_upgrade = is_fast_file and not use_fast_mode
+            should_preserve = is_marker_file and use_fast_mode
+            
+            if should_upgrade:
+                logger.info(f"UPGRADE required for '{pdf_name}': Existing file is Fast(PyPDF), but High-Quality(Marker) is requested. Forcing reprocess.")
+                force_reprocess = True # Force reprocess to upgrade
+            elif should_preserve:
+                msg = f"PRESERVE '{pdf_name}': Existing file is High-Quality(Marker), keeping it even though Fast(PyPDF) was requested."
+                logger.info(msg)
+                return msg
+            elif not force_reprocess:
+                # Same type or no specific reason to change, and nor forced
+                msg = f"INFO: '{pdf_name}' already converted (Type match or acceptable). Skipping."
+                logger.info(msg)
+                return msg
+
+        except Exception as e:
+            logger.warning(f"Error checking metadata for '{pdf_name}': {e}. Proceeding with standard logic.")
+    
+    # --- End Smart Logic ---
 
     # 2. Check if the source PDF file exists
     source_dir = CRAWLED_REF_DIR if is_ref else PDF_SOURCE_DIR
@@ -45,24 +105,32 @@ def convert_pdf_to_md(pdf_name: str, is_ref: bool = False, force_reprocess: bool
 
     # 3. Execute the conversion process
     try:
+        # FAST MODE (PyPDF2)
+        if use_fast_mode and is_ref: # Only allow fast mode for references logic-wise
+            success = convert_pdf_to_md_fast(input_filepath, original_md_path)
+            if success:
+                 # Copy to _init.md
+                shutil.copy(original_md_path, init_marker_path)
+                return f"Successfully converted '{pdf_name}.pdf' using Fast Mode (PyPDF2)."
+            else:
+                 return f"Error: Fast conversion failed for '{pdf_name}.pdf'."
+
+        # STANDARD MODE (Local Marker)
         python_executable = sys.executable
-        # Locate the marker_single executable more reliably.
         marker_executable = Path(python_executable).parent / "marker_single"
         if not marker_executable.is_file():
-            marker_executable = Path(python_executable).parent / "marker_single.exe" # For Windows
+            marker_executable = Path(python_executable).parent / "marker_single.exe"
             if not marker_executable.is_file():
-                return "Error: 'marker_single' executable not found. Ensure 'marker-pdf' is installed correctly in your environment."
+                return "Error: 'marker_single' executable not found."
 
         command = [str(marker_executable), str(input_filepath), "--output_dir", str(PROCESSED_MD_DIR)]
-        # command = [str(marker_executable), str(input_filepath), "--output_dir", str(PROCESSED_MD_DIR), "--use_llm"]
-        logger.info(f"Executing Marker command: {' '.join(command)}")
+        logger.info(f"Executing Local Marker command: {' '.join(command)}")
 
         process = subprocess.Popen(
             command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, encoding='utf-8', bufsize=1
         )
         
-        # Real-time log output
         if process.stdout:
             for line in iter(process.stdout.readline, ''):
                 logger.info(f"[marker_single] {line.strip()}")
@@ -74,17 +142,20 @@ def convert_pdf_to_md(pdf_name: str, is_ref: bool = False, force_reprocess: bool
             logger.error(f"Error executing 'marker_single' (Exit Code: {return_code}):\n{error_output}")
             return f"Error during conversion of '{pdf_name}.pdf'. Check server logs for details."
 
-        # 4. Check for the converted file and create an _init.md copy
         if original_md_path.is_file():
-            # Copy the original .md file to _init.md to preserve the initial state.
+             # Inject Metadata for Marker
+            try:
+                content = original_md_path.read_text(encoding='utf-8')
+                if "generator=marker" not in content:
+                    new_content = "<!-- info: generator=marker -->\n" + content
+                    original_md_path.write_text(new_content, encoding='utf-8')
+            except Exception as e:
+                logger.warning(f"Failed to inject metadata for marker file '{pdf_name}': {e}")
+
             shutil.copy(original_md_path, init_marker_path)
-            success_message = f"Successfully converted '{pdf_name}.pdf'. Initial copy '{init_marker_path.name}' created."
-            logger.info(success_message)
-            return success_message
+            return f"Successfully converted '{pdf_name}.pdf' (Marker). Initial copy created."
         else:
-            error_message = f"Error: Converted markdown file ('{original_md_path}') not found after process."
-            logger.error(error_message)
-            return error_message
+            return f"Error: Converted markdown file ('{original_md_path}') not found after process."
 
     except Exception as e:
         error_msg = f"An unexpected error occurred during conversion of '{pdf_name}.pdf': {e}"

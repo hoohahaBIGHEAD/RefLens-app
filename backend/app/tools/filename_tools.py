@@ -31,7 +31,7 @@ def _generate_paper_filename(bibtex_entry: Dict[str, Any]) -> str:
     authors = bibtex_entry.get("authors", [])
     arxiv_id = bibtex_entry.get("arxiv_id")
 
-    # --- START: Modified logic for extracting first author's name ('Last' -> 'Fullname') ---
+    # Modified logic for extracting first author's name ('Last' -> 'Fullname')
     first_author_fullname = "Unknown Author"
     if authors and isinstance(authors, list) and authors[0]:
         raw_name = authors[0].strip()
@@ -46,7 +46,7 @@ def _generate_paper_filename(bibtex_entry: Dict[str, Any]) -> str:
         else:
             # Use "First Last" format as is
             first_author_fullname = raw_name
-    # --- END: Modified logic for extracting first author's name ('Last' -> 'Fullname') ---
+    # Modified logic end
 
     sanitized_title = _sanitize_filename(title)
     # Also change the variable name to match its meaning (lastname -> fullname)

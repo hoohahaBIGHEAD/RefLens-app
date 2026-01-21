@@ -148,6 +148,8 @@ backend/.ruff_cache/
 
 # Poetry: poetry.lock 파일은 협업 시 의존성 버전 통일을 위해 포함하는 것을 권장합니다.
 # poetry.lock
+# Cloud Engine (Proprietary - Not for distro)
+backend/.cloud_engine/
 
 ## ------------------
 ##  Frontend (Node.js/JavaScript)
@@ -199,3 +201,4 @@ frontend/.npm
 frontend/.node_repl_history
 frontend/*.tgz
 frontend/.yarn-integrity
+backend/.cloud_engine/

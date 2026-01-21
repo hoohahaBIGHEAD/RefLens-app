@@ -14,7 +14,7 @@ from app.state import AgentState
 from app.config import PDF_SOURCE_DIR, CRAWLED_REF_DIR, PROCESSED_MD_DIR
 from app.utils.name_matching_utils import find_best_nltk_match
 
-# 1단계 처리에 필요한 모든 도구를 직접 import 합니다.
+# Import all tools required for Stage 1 processing directly.
 from app.tools.preparation_tools import convert_pdf_to_md
 from app.tools.markdown_tools import (
     relocate_spans_in_file,
@@ -22,13 +22,13 @@ from app.tools.markdown_tools import (
     update_markdown_headings,
     extract_reference_section,
 )
-# --- START: 함수명 변경에 따른 import 수정 ---
+# Fix import due to function name change
 from app.tools.file_tools import (
     get_cited_papers_for_processing,
     read_stage1_status_file,
     write_stage1_status_file
 )
-# --- END: 함수명 변경에 따른 import 수정 ---
+# Fix import end
 
 logger = logging.getLogger(__name__)
 
@@ -66,9 +66,9 @@ def _execute_single_paper_pipeline(paper_name_from_query: str) -> Dict[str, any]
             logger.info(f"Canonical name established: '{paper_name_from_query}' -> '{canonical_paper_name}'")
 
         # 2. Check status and decide to skip using the 'Canonical Name'
-        # --- START: Apply function name change ---
+        # Apply function name change
         status = read_stage1_status_file(canonical_paper_name)
-        # --- END: Apply function name change ---
+        # Apply function name change end
         pipeline_steps = {k: v for k, v in status.items() if k in ['converted', 'spans_relocated', 'toc_extracted', 'headings_updated', 'reference_section_extracted']}
         
         if all(pipeline_steps.values()):
@@ -85,41 +85,36 @@ def _execute_single_paper_pipeline(paper_name_from_query: str) -> Dict[str, any]
         if not status.get('converted'):
             result = convert_pdf_to_md.invoke({"pdf_name": canonical_paper_name})
             if "Error" in result: raise Exception(f"PDF to MD conversion failed: {result}")
-            # --- START: Apply function name change ---
             status['converted'] = True; write_stage1_status_file(canonical_paper_name, status)
-            # --- END: Apply function name change ---
+
             logger.info(f"[{canonical_paper_name}] 1/5 - PDF conversion complete.")
 
         if not status.get('spans_relocated'):
             result = relocate_spans_in_file.invoke({"paper_name": canonical_paper_name})
             if "Failed" in result: raise Exception(f"Span tag relocation failed: {result}")
-            # --- START: Apply function name change ---
             status['spans_relocated'] = True; write_stage1_status_file(canonical_paper_name, status)
-            # --- END: Apply function name change ---
+
             logger.info(f"[{canonical_paper_name}] 2/5 - Span tag relocation complete.")
         
         if not status.get('toc_extracted'):
             result = extract_and_process_toc.invoke({"paper_name": canonical_paper_name})
             if "Failed" in result: raise Exception(f"TOC extraction failed: {result}")
-            # --- START: Apply function name change ---
             status['toc_extracted'] = True; write_stage1_status_file(canonical_paper_name, status)
-            # --- END: Apply function name change ---
+
             logger.info(f"[{canonical_paper_name}] 3/5 - TOC extraction complete.")
 
         if not status.get('headings_updated'):
             result = update_markdown_headings.invoke({"paper_name": canonical_paper_name})
             if "Failed" in result: raise Exception(f"Heading update failed: {result}")
-            # --- START: Apply function name change ---
             status['headings_updated'] = True; write_stage1_status_file(canonical_paper_name, status)
-            # --- END: Apply function name change ---
+
             logger.info(f"[{canonical_paper_name}] 4/5 - Heading update complete.")
 
         if not status.get('reference_section_extracted'):
             result = extract_reference_section.invoke({"paper_name": canonical_paper_name})
             if "Error" in result: raise Exception(f"Reference section extraction failed: {result}")
-            # --- START: Apply function name change ---
             status['reference_section_extracted'] = True; write_stage1_status_file(canonical_paper_name, status)
-            # --- END: Apply function name change ---
+
             logger.info(f"[{canonical_paper_name}] 5/5 - Reference section extraction complete.")
 
         logger.info(f"PIPELINE SUCCESS: Stage 1 MD conversion for '{canonical_paper_name}' completed successfully.")

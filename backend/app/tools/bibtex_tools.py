@@ -17,7 +17,7 @@ from app.models import model_manager
 
 logger = logging.getLogger(__name__)
 
-# --- START: Porting the core logic from the original ReferenceFinder ---
+# Porting the core logic from the original ReferenceFinder
 
 # Prompt import (same as before)
 try:
@@ -103,13 +103,17 @@ async def _process_all_references_async(references: List[str], model: BaseLangua
 
 
 @tool
-async def preprocess_references_to_bibtex(paper_name: str) -> str: # <--- async def로 변경
+async def preprocess_references_to_bibtex(paper_name: str, model_name: str = "standard") -> str: # Changed to async def
     """
     Receives a list of extracted reference text (`_references.md`) and converts each reference to a structured BibTeX JSON object using LLM, then saves it to a file.
     This task is the first step in the citation processing pipeline (Stage 2) and generates essential data for subsequent tasks.
     It should only be called after `extract_reference_section` tool is completed.
+
+    Args:
+        paper_name (str): The name of the paper to process.
+        model_name (str): The name of the model to use (default: "standard").
     """
-    logger.info(f"Starting BibTeX preprocessing for '{paper_name}'.")
+    logger.info(f"Starting BibTeX preprocessing for '{paper_name}' using model '{model_name}'.")
     
     paper_dir = PROCESSED_MD_DIR / paper_name
     references_md_path = paper_dir / f"{paper_name}_references.md"
@@ -125,7 +129,7 @@ async def preprocess_references_to_bibtex(paper_name: str) -> str: # <--- async 
         return error_msg
         
     try:
-        # --- START: Reference separation logic modification ---
+        # Reference separation logic modification
         content = references_md_path.read_text(encoding='utf-8')
         lines = content.splitlines()
         
@@ -149,7 +153,7 @@ async def preprocess_references_to_bibtex(paper_name: str) -> str: # <--- async 
         
         if current_ref_lines: # Save last item
             references.append("\n".join(current_ref_lines))
-        # --- END: Reference separation logic modification ---
+        # Reference separation logic modification end
 
         if not references:
             message = "Reference file contains no content to process."
@@ -165,17 +169,17 @@ async def preprocess_references_to_bibtex(paper_name: str) -> str: # <--- async 
         return error_msg
 
     try:
-        model = model_manager.get_model("standard")
+        model = model_manager.get_model("standard", override_model_name=model_name)
         
-        # --- START: Error correction ---
+        # Error correction
         # Use await directly instead of asyncio.run()
         bibtex_entries = await _process_all_references_async(references, model)
-        # --- END: Error correction ---
+        # Error correction end
     
-        # --- START: JSON saving format modification ---
+        # JSON saving format modification
         final_json_output = {"metadata": {"count": len(bibtex_entries)}, "entries": bibtex_entries}
         bibtex_json_path.write_text(json.dumps(final_json_output, indent=2, ensure_ascii=False), encoding='utf-8')
-        # --- END: JSON saving format modification ---
+        # JSON saving format modification end
         
         success_count = sum(1 for entry in bibtex_entries if "error" not in entry)
         message = (

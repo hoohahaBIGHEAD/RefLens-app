@@ -1,0 +1,27 @@
+services:
+  backend:
+    # Instead of building locally, we pull from Docker Hub
+    # REPLACE 'YOUR_DOCKER_ID' with your actual username before sharing!
+    image: ${DOCKER_ID:-your-docker-id}/reflens-backend:latest
+    container_name: reflens-backend
+    ports:
+      - "8000:8000"
+    volumes:
+      # User still needs to persist data
+      - ./data:/app/data
+      # User needs to provide their own .env file
+      - ./.env:/app/.env
+    environment:
+      - PYTHONUNBUFFERED=1
+    # Increase shared memory
+    shm_size: '2gb'
+    restart: always
+
+  frontend:
+    image: ${DOCKER_ID:-your-docker-id}/reflens-frontend:latest
+    container_name: reflens-frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    restart: always

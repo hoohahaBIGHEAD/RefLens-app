@@ -1,6 +1,6 @@
 # app/prompts/tasks/toc.py
 
-# 목차(TOC) 추출 프롬프트
+# Table of Contents (TOC) Extraction Prompt
 TOC_EXTRACTION_PROMPT = """
 Below is the full text of an academic paper.
 Please extract **Paper Title** and **only the Table of Contents headings** from this paper.
@@ -55,7 +55,7 @@ Important notes:
 {text}
 """
 
-# TOC 계층 구조(Depth) 조정을 위한 프롬프트
+# Prompt for TOC Depth Adjustment
 TOC_DEPTH_ADJUSTMENT_PROMPT = """
 Below is a table of contents without hierarchical markers.
 Please reformat each line to indicate its hierarchical depth using Markdown '#' symbols.
@@ -107,7 +107,7 @@ Important notes:
 {text}
 """
 
-# TOC 선택 프롬프트 (selector 모델용) - 향후 확장을 위해 포함
+# TOC Selection Prompt (for selector model) - Included for future expansion
 TOC_SELECTION_PROMPT = """
 I need to select the best Table of Contents (TOC) from multiple candidates extracted from an academic paper.
 
@@ -126,7 +126,7 @@ Please analyze these TOC candidates and select the one that:
 Output only the text of the best TOC, with no additional commentary, code blocks, or markdown formatting.
 """
 
-# TOC depth 선택 프롬프트 (selector 모델용) - 향후 확장을 위해 포함
+# TOC Depth Selection Prompt (for selector model) - Included for future expansion
 TOC_DEPTH_SELECTION_PROMPT = """
 I need to select the best hierarchical Table of Contents (TOC) with proper depth markers from multiple candidates.
 

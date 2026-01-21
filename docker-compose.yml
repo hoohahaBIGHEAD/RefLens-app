@@ -1,0 +1,32 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: reflens-backend
+    ports:
+      - "8000:8000"
+    volumes:
+      # Mount data directories to persist downloaded PDFs/MDs
+      - ./backend/data:/app/data
+      # Mount .env file
+      - ./backend/.env:/app/.env
+    environment:
+      - PYTHONUNBUFFERED=1
+      # Ensure Selenium uses the installed chromium
+      - CHROME_BIN=/usr/bin/chromium
+      - CHROMEDRIVER_PATH=/usr/bin/chromedriver
+    # Increase shared memory for PyTorch/Chrome (optional but recommended)
+    shm_size: '2gb'
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: reflens-frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
