@@ -1,27 +1,28 @@
-fastapi
-uvicorn[standard]
-python-dotenv
-python-multipart
-python-magic
-langchain
-langchain-openai
+fastapi==0.128.0
+uvicorn[standard]==0.40.0
+python-dotenv==1.2.1
+python-multipart==0.0.21
+python-magic==0.4.27
+langchain==1.2.6
+langchain-openai==1.1.7
 # langchain-anthropic   # Commented out due to conflict issues, needs separate installation
-langchain-community
-langgraph
-sse-starlette
-langchain-core
-langgraph-checkpoint-sqlite
-langgraph-supervisor
-aiosqlite
-pypdf2 # For PDF text extraction (to be used in RAG later)
-python-magic # For file type identification
+langchain-community==0.4.1
+langgraph==1.0.6
+sse-starlette==2.1.3
+langchain-core==1.2.7
+langgraph-checkpoint-sqlite==3.0.3
+langgraph-supervisor==0.0.31
+aiosqlite==0.22.1
+pypdf2==3.0.1 # For PDF text extraction (to be used in RAG later)
+python-magic==0.4.27 # For file type identification
 
-langgraph-cli[inmem]
+langgraph-cli[inmem]==0.4.11
 
-marker-pdf
-selenium
-webdriver_manager
-nltk
+marker-pdf==1.10.1
+selenium==4.40.0
+webdriver_manager==4.0.2
+nltk==3.9.2
 
-faiss-cpu
-tiktoken
+faiss-cpu==1.13.2
+tiktoken==0.12.0
+psutil==7.2.1
