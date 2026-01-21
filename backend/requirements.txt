@@ -6,6 +6,7 @@ python-magic==0.4.27
 langchain==1.2.6
 langchain-openai==1.1.7
 # langchain-anthropic   # Commented out due to conflict issues, needs separate installation
+langchain-google-genai==4.2.0
 langchain-community==0.4.1
 langgraph==1.0.6
 sse-starlette==2.1.3

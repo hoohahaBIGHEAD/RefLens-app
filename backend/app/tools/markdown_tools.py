@@ -265,11 +265,11 @@ def extract_reference_section(paper_name: str) -> str:
         
         # _detect_reference_heading_from_toc now returns Optional[str] without raising an exception.
         reference_heading = _detect_reference_heading_from_toc(toc_items, llm_fast)
-
         if not reference_heading:
             # If the heading is not found, log a warning and return a success message.
-            # In this case, the _references.md file is not created.
-            message = f"Warning: Could not find reference heading in '{paper_name}'. The reference file will not be created, but processing will continue."
+            # In this case, we MUST create an empty file to prevent errors in the next stage.
+            output_path.write_text("", encoding='utf-8')
+            message = f"Warning: Could not find reference heading in '{paper_name}'. Created empty reference file to allow processing to continue."
             logger.warning(message)
             return message
 
