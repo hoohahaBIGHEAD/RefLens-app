@@ -490,8 +490,16 @@ def setup_driver(
         options.add_argument(f"--user-agent={CRAWLER_USER_AGENT}")
 
     try:
+        driver_path = os.getenv("CHROMEDRIVER_PATH")
+        if driver_path and os.path.exists(driver_path):
+            logger.info(f"Using configured ChromeDriver: {driver_path}")
+            service = ChromeService(executable_path=driver_path)
+        else:
+            logger.info("Using WebDriver Manager to install ChromeDriver...")
+            service = ChromeService(ChromeDriverManager().install())
+
         driver = webdriver.Chrome(
-            service=ChromeService(ChromeDriverManager().install()),
+            service=service,
             options=options
         )
         driver.execute_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
