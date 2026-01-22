@@ -325,7 +325,10 @@ async def finalize_analysis(request: FinalizeRequest):
     use_fast_loader = request.use_fast_reference_parsing # [NEW]
     
     # [NEW] parsing model config
-    reasoning_model = "gemini-2.5-pro"
+    # Default to Pro unless Fast Mode is active, then default to Flash to align with user intent
+    default_reasoning = "gemini-2.5-flash" if use_fast_loader else "gemini-2.5-pro"
+    
+    reasoning_model = default_reasoning
     extraction_model = "gemini-2.5-flash"
     
     if request.ai_model_config:

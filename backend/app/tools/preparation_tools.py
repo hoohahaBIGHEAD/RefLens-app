@@ -107,54 +107,6 @@ def convert_pdf_to_md(pdf_name: str, is_ref: bool = False, force_reprocess: bool
 
     # 3. Execute the conversion process
     try:
-        # Check Execution Mode (Local or Modal)
-        marker_mode = os.getenv("MARKER_EXECUTION_MODE", "LOCAL").upper()
-        
-        # REMOTE MODE (Modal)
-        if marker_mode == "MODAL" and not use_fast_mode:
-            logger.info(f"Attempting Remote Marker Execution (Modal) for '{pdf_name}'...")
-            try:
-                import modal
-                # Look up the deployed secret engine
-                f = modal.Function.from_name("reflens-marker", "parse_pdf_remote") 
-                
-                pdf_bytes = input_filepath.read_bytes()
-                logger.info(f"Sending {len(pdf_bytes)} bytes to remote engine...")
-                
-                # Execute remote function
-                ret = f.remote(f"job-{pdf_name}", pdf_bytes)
-                
-                if not ret.get("success"):
-                     raise Exception(f"Remote processing reported failure: {ret}")
-
-                # 1. Save Markdown
-                processed_dir.mkdir(parents=True, exist_ok=True)
-                md_content = ret["md"]
-                # Ensure metadata for smart logic
-                if "generator=marker" not in md_content:
-                    md_content = "<!-- info: generator=marker -->\n" + md_content
-                original_md_path.write_text(md_content, encoding='utf-8')
-                
-                # 2. Save Images (The requested feature)
-                images = ret.get("images", {})
-                logger.info(f"Saving {len(images)} images from remote engine...")
-                for img_name, img_bytes in images.items():
-                    img_path = processed_dir / img_name
-                    img_path.write_bytes(img_bytes)
-                
-                # 3. Create Init Copy
-                shutil.copy(original_md_path, init_marker_path)
-                
-                return f"Successfully converted '{pdf_name}.pdf' (Remote Modal). Images saved: {len(images)}"
-
-            except Exception as e:
-                logger.error(f"Remote Marker Execution failed: {e}. Falling back to LOCAL execution if possible.", exc_info=True)
-                # Fallthrough to Local standard mode if remote fails? 
-                # Or just fail? Given "secret engine" might be preferred, let's fallthrough or just fail. 
-                # Let's fail for now to be explicit about errors, or maybe fallthrough is safer. 
-                # User asked for "specific pdf... come to local storage". 
-                # If remote fails, local might work. Let's allowing falling through by logging error but not returning yet.
-                pass 
 
         # FAST MODE (PyPDF2)
         if use_fast_mode and is_ref: # Only allow fast mode for references logic-wise
