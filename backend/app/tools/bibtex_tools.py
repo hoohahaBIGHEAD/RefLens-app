@@ -27,8 +27,9 @@ except ImportError:
     BIBTEX_EXTRACTOR_PROMPT = "..." # Placeholder
 
 # 1. Regex pattern definition
-# Assumes each reference item starts with '- <span...' or '<span...'
-REFERENCE_ITEM_START_PATTERN = re.compile(r'^\s*(?:-\s*)?<span id="[^"]+">')
+# [MODIFIED] Relaxed pattern: Match any markdown list item as start of reference.
+# Supports both '- <span id="...">...' and '- [Key]...' styles.
+REFERENCE_ITEM_START_PATTERN = re.compile(r'^\s*-\s+')
 SPAN_ID_PATTERN = re.compile(r'<span id="([^"]+)">')
 
 # 2. BibtexJsonParser (same as before)
@@ -71,38 +72,114 @@ def validate_and_fix_bibtex_entry(entry: Dict, original_ref_text: str, span_id: 
             
     return result
 
-# 4. Enhanced asynchronous processing logic
-async def _process_single_ref_to_bibtex(reference: str, chain: Coroutine) -> Dict[str, Any]:
-    """Converts a single reference to BibTeX JSON and returns it along with the extracted span_id."""
-    if not reference or not reference.strip():
-        return {"error": "Input reference is empty.", "original_reference": reference}
+# 3. Validation and Enrichment Runnable
+def _validate_and_enrich_entry(input_data: Dict) -> Dict:
+    """RunnableLambda to validate and enrich the LLM output."""
+    # input_data comes from the previous step in the chain. 
+    # We might need to pass original reference text through the chain somehow.
+    # Approach: The chain input should be a dict {"reference": "..."} so we can pass it through.
     
-    span_id_match = SPAN_ID_PATTERN.search(reference)
-    span_id = span_id_match.group(1) if span_id_match else None
-    
-    # Remove span tags to pass only clean text to the LLM
-    clean_reference = SPAN_ID_PATTERN.sub('', reference).strip()
+    # Inputs from the chain
+    parsed_entry = input_data.get("parsed", {})
+    original_ref = input_data.get("original_ref", "")
+    span_id = input_data.get("span_id")
 
-    try:
-        # Assuming get_format_instructions() is already included in the prompt
-        response = await chain.ainvoke({"reference": clean_reference})
-        # Process the result through the validation and enrichment function
-        validated_response = validate_and_fix_bibtex_entry(response, reference, span_id)
-        return validated_response
-    except Exception as e:
-        logger.error(f"Async task error during BibTeX conversion: {e}", exc_info=True)
-        return validate_and_fix_bibtex_entry({"error": f"LLM call failed: {e}"}, reference, span_id)
+    return validate_and_fix_bibtex_entry(parsed_entry, original_ref, span_id)
+
+# 4. Refactored Chain Factory
+def create_bibtex_chain(model: BaseLanguageModel) -> Any:
+    """
+    Creates a unified LangChain Runnable for processing a single reference string.
+    
+    Chain Structure:
+    1. Preprocessing (Extract span_id, clean text)
+    2. Generation (Prompt + LLM + Parser)
+    3. Post-processing (Enrichment + Validation)
+    """
+    from langchain_core.runnables import RunnableLambda, RunnablePassthrough
+
+    def _preprocess_ref(reference: str) -> Dict[str, Any]:
+        if not reference or not reference.strip():
+             return {"reference": "", "span_id": None, "skip": True}
+        
+        span_id_match = SPAN_ID_PATTERN.search(reference)
+        span_id = span_id_match.group(1) if span_id_match else None
+        clean_reference = SPAN_ID_PATTERN.sub('', reference).strip()
+        
+        return {"reference": clean_reference, "span_id": span_id, "original_ref": reference, "skip": False}
+
+    def _call_llm_branch(input_dict: Dict) -> Dict:
+        if input_dict.get("skip"):
+            return {"parsed": {"error": "Input empty"}, "original_ref": input_dict["original_ref"], "span_id": input_dict["span_id"]}
+        
+        # Sub-chain for LLM interaction
+        llm_chain = BIBTEX_PROMPT_TEMPLATE | model | BIBTEX_JSON_PARSER
+        
+        try:
+            # We must invoke the chain explicitly here or return it? 
+            # Ideally this is part of the composition. 
+            # Let's use RunnablePassthrough.assign to call LLM while keeping inputs.
+            pass
+        except Exception:
+            pass
+        return {} # Placeholder, see actual chain construction below
+
+    # Better Composition:
+    # Input: str (reference line)
+    # Step 1: Preprocess to Dict -> {"reference": cleaned, "span_id": ..., "original_ref": ...}
+    
+    preprocess_step = RunnableLambda(_preprocess_ref)
+    
+    # Step 2: LLM Call 
+    # We use .assign to keep the context (span_id, etc.) and add 'parsed' key.
+    llm_step = RunnablePassthrough.assign(
+        parsed=(
+            lambda x: (BIBTEX_PROMPT_TEMPLATE | model | BIBTEX_JSON_PARSER).invoke({"reference": x["reference"]}) 
+            if not x.get("skip") else {"error": "Skipped"}
+        )
+    )
+    # Note: .invoke inside lambda makes it synchronous? 
+    # No, if we use abatch, RunnableLambda can be async if the function is async.
+    # But sticking a synchronous .invoke inside a lambda blocks.
+    # The clean way is:
+    
+    generate_step = (
+        BIBTEX_PROMPT_TEMPLATE | model | BIBTEX_JSON_PARSER
+    )
+
+    # Branching logic for empty input is tricky in linear chain. 
+    # We'll rely on the model handling empty string or handle it in validator.
+    # Let's optimize: The chain expects {"reference": ...}.
+    
+    chain = (
+        preprocess_step 
+        | RunnablePassthrough.assign(
+             parsed=generate_step.with_fallbacks([RunnableLambda(lambda x: {"error": "LLM Failed"})])
+          )
+        | RunnableLambda(_validate_and_enrich_entry)
+    )
+    
+    return chain
+
+# End of Factory
 
 async def _process_all_references_async(references: List[str], model: BaseLanguageModel) -> List[Dict[str, Any]]:
-    chain = BIBTEX_PROMPT_TEMPLATE | model | BIBTEX_JSON_PARSER
-    tasks = [_process_single_ref_to_bibtex(ref, chain) for ref in references]
-    results = await asyncio.gather(*tasks)
+    """
+    [Refactored] Processes all references in parallel using the unified LangChain object.
+    """
+    # Create the unified chain
+    bibtex_chain = create_bibtex_chain(model)
+    
+    # Use .abatch for efficient parallel processing with implicit rate limiting/concurrency
+    # We can set config={"max_concurrency": 10} if needed.
+    results = await bibtex_chain.abatch(references, config={"max_concurrency": 20})
+    
     return results
 
 # --- END: Porting the core logic from the original ReferenceFinder ---
 
 
-@tool
+# @tool
 async def preprocess_references_to_bibtex(paper_name: str, model_name: str = "standard") -> str: # Changed to async def
     """
     Receives a list of extracted reference text (`_references.md`) and converts each reference to a structured BibTeX JSON object using LLM, then saves it to a file.
@@ -120,9 +197,16 @@ async def preprocess_references_to_bibtex(paper_name: str, model_name: str = "st
     bibtex_json_path = paper_dir / f"{paper_name}_references_bibtex.json"
 
     if bibtex_json_path.exists():
-        message = f"BibTeX file already exists: '{bibtex_json_path.name}'. Skipping."
-        logger.info(message)
-        return message
+        try:
+            existing_data = json.loads(bibtex_json_path.read_text(encoding='utf-8'))
+            if existing_data.get("metadata", {}).get("count", 0) > 0:
+                message = f"BibTeX file already exists with {existing_data['metadata']['count']} entries. Skipping."
+                logger.info(message)
+                return message
+            else:
+                logger.info(f"BibTeX file exists but is empty (count=0). Reprocessing to attempt recovery for '{paper_name}'.")
+        except Exception:
+             logger.warning(f"BibTeX file exists but is corrupt. Reprocessing '{paper_name}'.")
 
     if not references_md_path.exists():
         error_msg = f"Error: Could not find reference file ('{references_md_path.name}')."

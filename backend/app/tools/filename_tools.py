@@ -62,7 +62,7 @@ def _generate_paper_filename(bibtex_entry: Dict[str, Any]) -> str:
 
     return filename
 
-@tool
+# @tool
 def generate_reference_search_queries(paper_name: str) -> str:
     """
     Reads a BibTeX JSON file, generates standardized search queries (in filename format) for each reference,
@@ -80,9 +80,12 @@ def generate_reference_search_queries(paper_name: str) -> str:
     output_path = paper_dir / f"{paper_name}_references_search_queries.md"
 
     if output_path.exists():
-        message = f"Search query file already exists: '{output_path.name}'. Skipping."
-        logger.info(message)
-        return message
+        if output_path.stat().st_size > 0:
+            message = f"Search query file already exists: '{output_path.name}'. Skipping."
+            logger.info(message)
+            return message
+        else:
+            logger.info(f"Search query file exists but is empty. Reprocessing '{paper_name}'.")
 
     if not bibtex_json_path.exists():
         error_msg = f"Error: BibTeX file ('{bibtex_json_path.name}') not found. 'preprocess_references_to_bibtex' must be run first."

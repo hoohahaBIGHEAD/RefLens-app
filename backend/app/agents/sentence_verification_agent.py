@@ -226,8 +226,9 @@ def sentence_verification_agent_node(
         if not tasks:
             return {"messages": [AIMessage(content="No valid (citation, reference) pairs to analyze.")]}
 
-        batch_size = 5
-        delay_seconds = 10 
+        # [MODIFIED] Relaxed limits as per user request (Gemini allows higher throughput)
+        batch_size = 50
+        delay_seconds = 0
 
         try:
             loop = asyncio.get_running_loop()
@@ -250,11 +251,7 @@ def sentence_verification_agent_node(
             "results": results
         }
         
-        # Use results directory
-        results_dir = paper_dir / "results"
-        results_dir.mkdir(parents=True, exist_ok=True)
-        
-        processed_path = results_dir / "citations.json"
+        processed_path = paper_dir / f"{paper_name}_processed_citations.json"
         processed_path.write_text(json.dumps(processed_results, indent=2, ensure_ascii=False), encoding="utf-8")
         
         # Update state

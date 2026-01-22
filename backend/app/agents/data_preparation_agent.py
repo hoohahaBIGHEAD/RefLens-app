@@ -83,35 +83,35 @@ def _execute_single_paper_pipeline(paper_name_from_query: str) -> Dict[str, any]
         
         # 3. Execute pipeline (all tasks use 'canonical_paper_name')
         if not status.get('converted'):
-            result = convert_pdf_to_md.invoke({"pdf_name": canonical_paper_name})
+            result = convert_pdf_to_md(pdf_name=canonical_paper_name)
             if "Error" in result: raise Exception(f"PDF to MD conversion failed: {result}")
             status['converted'] = True; write_stage1_status_file(canonical_paper_name, status)
 
             logger.info(f"[{canonical_paper_name}] 1/5 - PDF conversion complete.")
 
         if not status.get('spans_relocated'):
-            result = relocate_spans_in_file.invoke({"paper_name": canonical_paper_name})
+            result = relocate_spans_in_file(paper_name=canonical_paper_name)
             if "Failed" in result: raise Exception(f"Span tag relocation failed: {result}")
             status['spans_relocated'] = True; write_stage1_status_file(canonical_paper_name, status)
 
             logger.info(f"[{canonical_paper_name}] 2/5 - Span tag relocation complete.")
         
         if not status.get('toc_extracted'):
-            result = extract_and_process_toc.invoke({"paper_name": canonical_paper_name})
+            result = extract_and_process_toc(paper_name=canonical_paper_name)
             if "Failed" in result: raise Exception(f"TOC extraction failed: {result}")
             status['toc_extracted'] = True; write_stage1_status_file(canonical_paper_name, status)
 
             logger.info(f"[{canonical_paper_name}] 3/5 - TOC extraction complete.")
 
         if not status.get('headings_updated'):
-            result = update_markdown_headings.invoke({"paper_name": canonical_paper_name})
+            result = update_markdown_headings(paper_name=canonical_paper_name)
             if "Failed" in result: raise Exception(f"Heading update failed: {result}")
             status['headings_updated'] = True; write_stage1_status_file(canonical_paper_name, status)
 
             logger.info(f"[{canonical_paper_name}] 4/5 - Heading update complete.")
 
         if not status.get('reference_section_extracted'):
-            result = extract_reference_section.invoke({"paper_name": canonical_paper_name})
+            result = extract_reference_section(paper_name=canonical_paper_name)
             if "Error" in result: raise Exception(f"Reference section extraction failed: {result}")
             status['reference_section_extracted'] = True; write_stage1_status_file(canonical_paper_name, status)
 
@@ -196,7 +196,7 @@ def data_preparation_agent_node(state: AgentState, agent_runnable: Runnable = No
 
             tool_input = {"source_paper_name": paper_name}
             if exclude_list: tool_input["exclude_papers"] = exclude_list
-            cited_papers_result = get_cited_papers_for_processing.invoke(tool_input)
+            cited_papers_result = get_cited_papers_for_processing(tool_input)
 
             if "error" in cited_papers_result:
                 return {"messages": [AIMessage(content=f"Error: {cited_papers_result['error']}")]}

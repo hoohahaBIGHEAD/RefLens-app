@@ -10,7 +10,7 @@ from app.utils.citation_utils import extract_and_save_citations # Import the new
 
 logger = logging.getLogger(__name__)
 
-@tool
+# @tool
 def extract_citation_details(paper_name: str) -> str:
     """
     [New] Based on the markdown file and BibTeX JSON file, finds the actual citations in the text

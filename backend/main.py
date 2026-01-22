@@ -103,9 +103,10 @@ async def run_stage1_preprocessing(paper_name_stem: str, client_id: str = None, 
         await manager.send_status_update(client_id, {"status": "in_progress", "agent": "Data Preparation", "message": f"Stage 1 for '{paper_name_stem}': Converting PDF to Markdown..."})
     try:
         # 1-1: PDF to MD (run sync function in a thread)
+        # 1-1: PDF to MD (run sync function in a thread)
         result_msg = await asyncio.to_thread(
-            convert_pdf_to_md.invoke, 
-            {"pdf_name": paper_name_stem, "is_ref": is_ref, "force_reprocess": force_reprocess, "use_fast_mode": use_fast_mode}
+            convert_pdf_to_md, 
+            paper_name_stem, is_ref, force_reprocess, use_fast_mode
         )
         
         # [Check for Fast Mode Metadata]
@@ -139,7 +140,7 @@ async def run_stage1_preprocessing(paper_name_stem: str, client_id: str = None, 
             await manager.send_status_update(client_id, {"status": "in_progress", "agent": "Data Preparation", "message": "Relocating text spans..."})
 
         # 1-2 ~ 1-5 (run sync functions in threads)
-        result_msg = await asyncio.to_thread(relocate_spans_in_file.invoke, {"paper_name": paper_name_stem})
+        result_msg = await asyncio.to_thread(relocate_spans_in_file, paper_name_stem)
         if "Failed" in result_msg: raise Exception(f"Span relocation failed: {result_msg}")
         
         # 1-4. Extract TOC + Heading Standardization (sync in thread)
@@ -150,9 +151,11 @@ async def run_stage1_preprocessing(paper_name_stem: str, client_id: str = None, 
         if extraction_model:
             toc_args["model_name"] = extraction_model
         
-        await asyncio.to_thread(extract_and_process_toc.invoke, toc_args)
-        await asyncio.to_thread(update_markdown_headings.invoke, {"paper_name": paper_name_stem})
-        if "Failed" in result_msg: raise Exception(f"Heading update failed: {result_msg}")
+        result_msg = await asyncio.to_thread(extract_and_process_toc, **toc_args)
+        if "Failed" in result_msg or "Error" in result_msg: raise Exception(f"TOC extraction failed: {result_msg}")
+
+        result_msg = await asyncio.to_thread(update_markdown_headings, paper_name_stem)
+        if "Failed" in result_msg or "Error" in result_msg: raise Exception(f"Heading update failed: {result_msg}")
         if client_id:
             await manager.send_status_update(client_id, {"status": "in_progress", "agent": "Data Preparation", "message": "Extracting reference section..."})
         
@@ -162,7 +165,7 @@ async def run_stage1_preprocessing(paper_name_stem: str, client_id: str = None, 
         if extraction_model:
             ref_args["model_name"] = extraction_model
         
-        result_msg = await asyncio.to_thread(extract_reference_section.invoke, ref_args)
+        result_msg = await asyncio.to_thread(extract_reference_section, **ref_args)
         # "Warning" messages are considered successful, and only a log is left, instead of "Error" or "Failed".
         if "Error" in result_msg or "Failed" in result_msg:
              # Raise an exception only for critical errors.
@@ -224,11 +227,24 @@ async def upload_and_start_preprocessing(client_id: str, file: UploadFile = File
     """
     await manager.send_status_update(client_id, {"status": "in_progress", "agent": "System", "message": f"Starting upload for '{file.filename}'..."})
 
-    # 1. Save file
+    # 1. Fuzzy Match Check & Save file
     filename_with_ext = file.filename
     paper_name_stem = Path(filename_with_ext).stem
     
-    # Use path from config.py (data/uploads)
+    # [Conflict Resolution] Check if a similar paper already exists in PDF_SOURCE_DIR
+    existing_pdfs = [p.name for p in PDF_SOURCE_DIR.glob("*.pdf")]
+    matched_existing_name = find_best_nltk_match(filename_with_ext, existing_pdfs, threshold=0.85)
+
+    if matched_existing_name:
+        logger.info(f"Duplicate upload detected: '{filename_with_ext}' is identified as existing paper '{matched_existing_name}'. Using canonical name.")
+        # Canonicalize names to match existing system record
+        filename_with_ext = matched_existing_name
+        paper_name_stem = Path(filename_with_ext).stem
+        
+        # Notify user (optional, but good for clarity)
+        await manager.send_status_update(client_id, {"status": "in_progress", "agent": "System", "message": f"Identified as existing paper: '{paper_name_stem}'. Updating record..."})
+
+    # Use path from config.py (data/uploads) - potentially overwriting existing file with new content
     source_pdf_path = PDF_SOURCE_DIR / filename_with_ext
     
     try:
@@ -248,19 +264,21 @@ async def upload_and_start_preprocessing(client_id: str, file: UploadFile = File
 
     try:
         # 2. Execute stages 1 & 2 for the main paper
-        await run_stage1_preprocessing(paper_name_stem, client_id, use_fast_mode=False) # Main paper always runs slow mode
+        stage1_success = await run_stage1_preprocessing(paper_name_stem, client_id, use_fast_mode=False) # Main paper always runs slow mode
+        if not stage1_success:
+            raise Exception("Stage 1 preprocessing failed. Check logs for details.")
         
         await manager.send_status_update(client_id, {"status": "in_progress", "agent": "Citation Agent", "message": "Stage 2: Converting references to BibTeX format..."})
         logger.info(f"--- STARTING STAGE 2: Citation Structuring for '{paper_name_stem}' ---")
-        result_msg = await preprocess_references_to_bibtex.ainvoke({"paper_name": paper_name_stem})
+        result_msg = await preprocess_references_to_bibtex(paper_name=paper_name_stem)
         if "Error" in result_msg: raise Exception(f"BibTeX conversion failed: {result_msg}")
         
         await manager.send_status_update(client_id, {"status": "in_progress", "agent": "Citation Agent", "message": "Generating reference search queries..."})
-        result_msg = await asyncio.to_thread(generate_reference_search_queries.invoke, {"paper_name": paper_name_stem})
+        result_msg = await asyncio.to_thread(generate_reference_search_queries, paper_name_stem)
         if "Error" in result_msg: raise Exception(f"Search query generation failed: {result_msg}")
         
         await manager.send_status_update(client_id, {"status": "in_progress", "agent": "Citation Agent", "message": "Extracting citation details from the main text..."})
-        result_msg = await asyncio.to_thread(extract_citation_details.invoke, {"paper_name": paper_name_stem})
+        result_msg = await asyncio.to_thread(extract_citation_details, paper_name_stem)
         if "Error" in result_msg: raise Exception(f"Citation extraction failed: {result_msg}")
         logger.info(f"--- COMPLETED STAGE 2 ---")
         await manager.send_status_update(client_id, {"status": "in_progress", "agent": "Citation Agent", "message": "Stage 2 complete."})
@@ -270,7 +288,7 @@ async def upload_and_start_preprocessing(client_id: str, file: UploadFile = File
         await manager.send_status_update(client_id, {"status": "in_progress", "agent": "Crawler Agent", "message": "Stage 3: Starting reference crawling..."})
         logger.info(f"--- STARTING STAGE 3: Reference Crawling ---")
         initial_state = AgentState(messages=[], current_paper_name=paper_name_stem)
-        crawler_result = crawler_agent_node(initial_state)
+        crawler_result = await crawler_agent_node(initial_state)
         crawler_summary = crawler_result['messages'][-1].content
         logger.info(f"Crawler execution result:\n{crawler_summary}")
         logger.info(f"--- COMPLETED STAGE 3 ---")
@@ -396,12 +414,12 @@ async def finalize_analysis(request: FinalizeRequest):
 
         # (For debugging) If the stage 4 result file already exists, skip stage 4 and load results from the file.
         paper_dir_in_data = DATA_DIR / "paper" / paper_name_stem
-        processed_citations_path = paper_dir_in_data / "results" / "citations.json"
+        processed_citations_path = paper_dir_in_data / f"{paper_name_stem}_processed_citations.json"
         
         state_after_sentence_verification = current_state
 
         if processed_citations_path.exists():
-            logger.info(f"--- SKIPPING STAGE 4: Found existing citations.json ---")
+            logger.info(f"--- SKIPPING STAGE 4: Found existing processed_citations.json ---")
             await manager.send_status_update(client_id, {"status": "in_progress", "agent": "Sentence Verification Agent", "message": "Stage 4: Found existing results file, skipping step."})
             
             # Load results from file and save to state
@@ -430,9 +448,9 @@ async def finalize_analysis(request: FinalizeRequest):
         state_after_reference_verification = state_after_sentence_verification.copy()
 
         # (For debugging) If the stage 5 result file already exists, skip stage 5 and load results from the file.
-        reference_analyses_path = paper_dir_in_data / "results" / "verification_report.json"
+        reference_analyses_path = paper_dir_in_data / f"{paper_name_stem}_reference_analyses.json"
         if reference_analyses_path.exists():
-            logger.info(f"--- SKIPPING STAGE 5: Found existing verification_report.json ---")
+            logger.info(f"--- SKIPPING STAGE 5: Found existing reference_analyses.json ---")
             await manager.send_status_update(client_id, {"status": "in_progress", "agent": "Reference Verification Agent", "message": "Stage 5: Found existing results file, skipping step."})
 
             # Load results from file and save to state

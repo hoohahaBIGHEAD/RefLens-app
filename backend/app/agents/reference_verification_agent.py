@@ -463,8 +463,10 @@ async def reference_verification_agent_node(
             return state
 
         # Execute analysis in batches with controlled delays
-        batch_size = 4
-        delay_seconds = 15
+        # Execute analysis in batches with controlled delays
+        # [MODIFIED] Relaxed limits as per user request
+        batch_size = 50
+        delay_seconds = 0
         
         logger.info(f"Starting parallel reference analysis for {len(analysis_tasks)} papers...")
         analysis_results = await _run_analysis_in_batches(analysis_tasks, batch_size, delay_seconds)
@@ -501,9 +503,7 @@ async def reference_verification_agent_node(
         # Save file asynchronously
         paper_dir = await _find_paper_directory(paper_name)
         if paper_dir:
-            results_dir = paper_dir / "results"
-            results_dir.mkdir(parents=True, exist_ok=True)
-            output_path = results_dir / "verification_report.json"
+            output_path = paper_dir / f"{paper_name}_reference_analyses.json"
             await _write_file_async(output_path, json.dumps(output, indent=2, ensure_ascii=False))
             logger.info(f"Reference analysis report saved to {output_path}")
         else:

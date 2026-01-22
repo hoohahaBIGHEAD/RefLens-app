@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import List, Tuple, Optional
 from difflib import SequenceMatcher
 
-from langchain_core.tools import tool
+# from langchain_core.tools import tool
 from langchain_core.prompts import PromptTemplate
 from langchain_core.language_models import BaseLanguageModel
 from langchain_core.output_parsers import StrOutputParser
@@ -97,27 +97,37 @@ def _extract_references_from_md(md_content: str, reference_heading: str) -> List
     extracted_lines = []
     in_section = False
     # Regex pattern: Match the heading text regardless of the number of '#' characters, case-insensitively.
-    heading_pattern = re.compile(f"^(#+)\\s+{re.escape(reference_heading)}\\s*$", re.IGNORECASE)
+    # [FIX] Use \s+ to handle any whitespace, and allow for potential trailing characters if they are non-alphanumeric (like basic hygiene)
+    # Actually, simpler is better: match line that *contains* the heading surrounded by word boundaries or end of line.
+    escaped_heading = re.escape(reference_heading)
+    # Pattern: Start of line, Optional #, Whitespace, Heading, Optional Whitespace, End of line
+    heading_pattern = re.compile(f"^#*\\s*{escaped_heading}\\s*$", re.IGNORECASE)
+    
     lines = md_content.splitlines()
     
     for line in lines:
         if in_section:
-            # If the next heading appears, the reference section is considered finished.
+            # If the next heading appears (must be same or higher level, but for now any heading), the section ends.
+            # But be careful not to trigger on the reference heading itself if we just entered.
+            # Simple heuristic: If line starts with # and is NOT the reference heading line (which we already consumed)
+            pass 
+            # Actually simplest loop:
             if line.strip().startswith('#'):
-                break
+                 # Check if this is a new section
+                 # If it looks like a citation style (e.g. [1]) it's not a header.
+                 if not re.match(r'^#+\s*\[\d+\]', line): 
+                     break
             extracted_lines.append(line)
         elif heading_pattern.match(line.strip()):
             in_section = True
-            # Also save the heading of the reference section itself.
             extracted_lines.append(line)
             
-    # If returning without the first line (the heading).
     return extracted_lines[1:] if extracted_lines else []
 # --- END: Redesigned logic for detecting reference heading ---
 
 # --- Agent-Usable Tools ---
 
-@tool
+# @tool
 def relocate_spans_in_file(paper_name: str) -> str:
     """
     Finds footnote `<span id="...">` tags mixed in the markdown body and relocates them to the line immediately above the content.
@@ -152,7 +162,7 @@ def relocate_spans_in_file(paper_name: str) -> str:
     except Exception as e:
         return f"Failed to relocate spans in '{md_path.name}': {e}"
 
-@tool
+# @tool
 def extract_and_process_toc(paper_name: str, model_name: str = "fast") -> str:
     """
     Intelligently extracts the Table of Contents (TOC) from the entire body of a markdown file,
@@ -191,7 +201,7 @@ def extract_and_process_toc(paper_name: str, model_name: str = "fast") -> str:
         logger.error(error_msg, exc_info=True)
         return error_msg
 
-@tool
+# @tool
 def update_markdown_headings(paper_name: str) -> str:
     """
     References the TOC JSON file created by 'extract_and_process_toc' to standardize the level (number of '#')
@@ -238,7 +248,7 @@ def update_markdown_headings(paper_name: str) -> str:
         return f"Failed to update markdown headings for '{paper_name}': {e}"
 
 # --- START: Complete overhaul of the extract_reference_section tool logic ---
-@tool
+# @tool
 def extract_reference_section(paper_name: str, model_name: str = "fast") -> str:
     """
     Intelligently finds the 'References' section by reusing the content of the _toc.json file,
@@ -266,12 +276,23 @@ def extract_reference_section(paper_name: str, model_name: str = "fast") -> str:
         llm = model_manager.get_model("fast", override_model_name=model_name)
         
         # _detect_reference_heading_from_toc now returns Optional[str] without raising an exception.
-        reference_heading = _detect_reference_heading_from_toc(toc_items, llm_fast)
+        reference_heading = _detect_reference_heading_from_toc(toc_items, llm)
         if not reference_heading:
-            # If the heading is not found, log a warning and return a success message.
-            # In this case, we MUST create an empty file to prevent errors in the next stage.
+            # Fallback: Manual search for common Reference headings
+            logger.info("LLM detection failed. Attempting manual fallback search for 'References'...")
+            common_headings = ["References", "Bibliography", "Citations", "Literature Cited"]
+            for candidate in common_headings:
+                # Check if this candidate exists as a header in the markdown
+                match = re.search(f"^#+\s+{re.escape(candidate)}\s*$", md_content, re.MULTILINE | re.IGNORECASE)
+                if match:
+                    reference_heading = candidate
+                    logger.info(f"Fallback search found heading: '{reference_heading}'")
+                    break
+        
+        if not reference_heading:
+            # If STILL not found, then give up.
             output_path.write_text("", encoding='utf-8')
-            message = f"Warning: Could not find reference heading in '{paper_name}'. Created empty reference file to allow processing to continue."
+            message = f"Warning: Could not find reference heading in '{paper_name}' (LLM & Fallback failed). Created empty reference file."
             logger.warning(message)
             return message
 

@@ -76,6 +76,51 @@ def _find_span_ids_in_text(text: str) -> List[str]:
     """Finds and extracts span_ids in the format `(#page-x-y)` from the text in order."""
     return re.findall(r'\(#([a-zA-Z0-9_-]+)\)', text)
 
+def _find_citations_by_text(sentence: str, bibtex_entries: List[Dict], ref_num_to_bib_entry_map: Dict) -> List[str]:
+    """
+    Fallback method: Finds citations in text by matching Author/Year patterns when span_ids are missing.
+    Matches formats like: (Author et al., Year), (Author, Year), (Author & Author, Year)
+    """
+    found_ref_nums = set()
+    
+    # 1. Extract potential citation markers from text
+    # Pattern A: (Author, Year) or (Author et al., 20XX)
+    parenthetical_cites = re.findall(r'\(([^)]*\d{4}[^)]*)\)', sentence)
+    
+    # Pattern B: [N] or [N, M] numeric citations (common in CS/Engineering)
+    numeric_cites = re.findall(r'\[([\d,\s]+)\]', sentence)
+    
+    # Process Parenthetical Citations (Author/Year)
+    for marker in parenthetical_cites:
+        for ref_num, entry in ref_num_to_bib_entry_map.items():
+            if not isinstance(entry, dict): continue
+            try:
+                year = str(entry.get("year", ""))
+                authors = entry.get("authors", [])
+                if not year or not authors: continue
+                
+                # Check Year matches
+                if year not in marker: continue
+                # Check Author matches
+                first_author = authors[0]
+                surname = first_author.split()[-1]
+                if surname.lower() in marker.lower():
+                    found_ref_nums.add(ref_num)
+            except Exception: pass
+
+    # Process Numeric Citations [1], [1, 2]
+    # This assumes 'ref_num' in map corresponds to the number in brackets.
+    # Note: 'ref_num_to_bib_entry_map' keys are "1", "2"... assigned sequentially based on BibTeX order.
+    # If the paper is numeric style, the Reference list usually starts with [1]... which matches our BibTeX order (usually).
+    for marker in numeric_cites:
+        # distinct numbers in the bracket
+        numbers = re.split(r'[,\s]+', marker)
+        for num_str in numbers:
+            if num_str in ref_num_to_bib_entry_map:
+                found_ref_nums.add(num_str)
+                
+    return list(found_ref_nums)
+
 def extract_and_save_citations(
     paper_name: str, 
     paper_dir: Path, 
@@ -89,8 +134,22 @@ def extract_and_save_citations(
     
     # 1. Create reference maps from BibTeX info
     span_id_to_ref_num_map, ref_num_to_bib_entry_map = create_reference_maps(bibtex_entries)
-    if not span_id_to_ref_num_map:
-        return False, "Warning: No valid span_ids found in BibTeX data. Cannot extract citation details."
+    
+    # [MODIFIED] Allow proceeding without spans if we have bibtex entries (Fallback Mode)
+    use_text_fallback = False
+    if not span_id_to_ref_num_map and bibtex_entries:
+        logger.warning(f"No valid span_ids found. Enabling Text-Based Citation Matching fallback for '{paper_name}'.")
+        use_text_fallback = True
+        # Populate ref_num_to_bib_entry_map manually if create_reference_maps skipped them
+        if not ref_num_to_bib_entry_map:
+             for i, entry in enumerate(bibtex_entries):
+                 if not isinstance(entry, dict) or entry.get("error"): continue
+                 ref_num = str(i + 1)
+                 entry["assigned_ref_num"] = ref_num
+                 ref_num_to_bib_entry_map[ref_num] = entry
+
+    if not ref_num_to_bib_entry_map:
+         return False, "Error: No valid references found to map. Cannot extract citation details."
 
     # 2. Parse markdown
     sections = _parse_md_for_citations(md_content)
@@ -102,15 +161,21 @@ def extract_and_save_citations(
         sentences = _split_into_sentences(content_block)
         
         for sentence in sentences:
-            span_ids_in_sentence = _find_span_ids_in_text(sentence)
-            if not span_ids_in_sentence:
-                continue
-
-            ref_nums_in_sentence = [span_id_to_ref_num_map[sid] for sid in span_ids_in_sentence if sid in span_id_to_ref_num_map]
+            if use_text_fallback:
+                 ref_nums_in_sentence = _find_citations_by_text(sentence, bibtex_entries, ref_num_to_bib_entry_map)
+            else:
+                span_ids_in_sentence = _find_span_ids_in_text(sentence)
+                if not span_ids_in_sentence:
+                    continue
+                ref_nums_in_sentence = [span_id_to_ref_num_map[sid] for sid in span_ids_in_sentence if sid in span_id_to_ref_num_map]
+            
             if not ref_nums_in_sentence:
                 continue
             
-            refs_object = {ref_num: ref_num_to_bib_entry_map.get(ref_num) for ref_num in set(ref_nums_in_sentence)}
+            # De-duplicate references
+            ref_nums_in_sentence = list(set(ref_nums_in_sentence))
+            
+            refs_object = {ref_num: ref_num_to_bib_entry_map.get(ref_num) for ref_num in ref_nums_in_sentence}
 
             all_cited_sentences.append({
                 "section": section.get('title', 'Unknown Section'),
@@ -124,6 +189,9 @@ def extract_and_save_citations(
         json.dump({"citations": all_cited_sentences}, f, ensure_ascii=False, indent=2)
     
     message = f"Successfully extracted {len(all_cited_sentences)} citation details for '{paper_name}'."
+    if use_text_fallback:
+        message += " (Used Text-Based Matching Fallback)."
+        
     if len(all_cited_sentences) == 0:
         message += " (Warning: No citation sentences were found in the document body)."
     
