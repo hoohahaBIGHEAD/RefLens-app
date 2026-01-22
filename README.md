@@ -80,7 +80,15 @@ You can run RefLens anywhere without installing Python or Node.js dependencies m
 
 ### Option 2: Build & Run Locally (For Developers)
 
-If you want to modify code or debug locally:
+If you want to modify code or debug locally, you can either run the services directly or build the Docker images from source.
+
+**A. Run with Docker (Build from Source):**
+```bash
+docker-compose up --build
+```
+*This uses `docker-compose.yml` to build images locally from your current code.*
+
+**B. Run Directly (No Docker):**
 
 1.  **Backend Setup**:
     ```bash
