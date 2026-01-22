@@ -4,158 +4,127 @@ RefLens is a full-stack web application designed to provide deep insights into a
 
 ## ✨ Core Features
 
--   **PDF Upload & Preprocessing**: Upload any academic paper in PDF format to kickstart the analysis.
--   **Automated Reference Crawling**: Automatically searches for and downloads cited papers from the web using a Selenium-based crawler.
--   **Real-time Analysis Status**: Monitor the entire multi-stage analysis process in real-time through a WebSocket connection.
--   **In-depth Citation Verification**: Utilizes Large Language Models (LLMs) to perform two levels of analysis:
-    -   **Sentence-Level Verification**: Validates each citation sentence in the source paper against the content of the referenced paper.
-    -   **Paper-Level Analysis**: Assesses the overall strategic importance and usage of each referenced paper.
--   **Interactive Data Visualization**: Explore the analysis results through interactive charts and filterable data tables.
--   **Dynamic Analysis Configuration**: Customize the analysis by providing your own prompts and setting parameters like user level, analysis focus, and target audience directly from the UI.
--   **View Previous Analyses**: Upload and view previously generated analysis JSON files.
+-   **High-Speed Processing**: Uses a parallel Producer-Consumer architecture for crawling and PDF processing.
+-   **Smart Model Selection**:
+    -   **Fast Mode**: Default to **Gemini Flash** for quick, lightweight analysis.
+    -   **Pro Mode**: Default to **Gemini Pro** for deep, reasoning-heavy verification.
+-   **PDF Upload & Preprocessing**: Smartly handles new uploads vs. existing files using fuzzy matching to prevent duplicates.
+-   **Automated Reference Crawling**: 
+    -   **Hybrid Search**: Prioritizes ArXiv/Semantic Scholar APIs for speed, falling back to a Selenium-based crawler only when necessary.
+    -   **Robustness**: Features self-healing, CAPTCHA handling, and text-based citation matching.
+-   **In-depth Citation Verification**: Two-tiered analysis using LLMs:
+    -   **Sentence-Level**: Validates individual citation claims against the referenced text.
+    -   **Paper-Level**: Assesses the strategic importance of each reference.
+-   **Real-time Analysis**: WebSocket-based status updates for live feedback.
+-   **Interactive Reports**: Dynamic charts, data tables, and downloadable JSON/Markdown reports.
 
 ## 🏗️ Architecture
-
-RefLens is built on a modern full-stack architecture, separating the client-side user interface from the backend processing engine.
 
 ```
 ┌───────────────────────────────┐      ┌───────────────────────────────────┐
 │        Frontend (Client)      │      │          Backend (Server)         │
 │      (React + Vite)           │      │       (FastAPI + LangGraph)       │
+│      [hahaha1321/frontend]    │      │       [hahaha1321/backend]        │
 ├───────────────────────────────┤      ├───────────────────────────────────┤
 │  - PDF Upload UI              │◀─────┼───▶ API Endpoints (/api/*)        │
 │  - Real-time Status Display   │      │  - /upload                        │
 │  - Interactive Reports        │      │  - /finalize_analysis             │
-│  - Dynamic Configurations     │      │                                   │
 ├───────────────────────────────┤      ├───────────────────────────────────┤
 │                               │      │         Multi-Agent System        │
 │                               │◀─────┼───▶ WebSocket (/api/ws)           │
-│                               │      │  - Crawler Agent                  │
-│                               │      │  - Sentence Verification Agent    │
-│                               │      │  - Reference Verification Agent   │
+│                               │      │  - Crawler Agent (Parallel)       │
+│                               │      │  - Verification Agent             │
 └───────────────────────────────┘      └───────────────────────────────────┘
 ```
 
--   **Frontend**: A single-page application (SPA) built with React and Vite. It handles user interactions, file uploads, and renders the analysis results.
--   **Backend**: A powerful analysis server built with FastAPI. It exposes RESTful APIs to the frontend and uses WebSockets for real-time status updates.
--   **AI Core**: A multi-agent system orchestrated by LangGraph. Each agent is a specialized worker responsible for a specific stage of the analysis pipeline (e.g., crawling, verification, reporting).
-
 ## 🛠️ Tech Stack
 
-| Category          | Technology                                   |
-| ----------------- | -------------------------------------------- |
-| **Frontend**      | React, Vite, JavaScript, CSS                 |
-| **Backend**       | FastAPI, Python, LangGraph, LangChain        |
-| **LLM Integration** | OpenAI (GPT-4o, GPT-4o-mini)                 |
-| **Web Crawling**  | Selenium, WebDriver Manager                  |
-| **Async & Real-time** | Uvicorn, WebSockets, `asyncio`             |
-| **Data Handling** | Pydantic, NLTK, PyPDF2                       |
-| **Dev Tools**     | `uv` (pipenv alternative), ESLint              |
+| Category | Technology |
+| --- | --- |
+| **Frontend** | React, Vite, Tailwind (CSS), Nginx |
+| **Backend** | FastAPI, Python 3.10+, Uvicorn |
+| **AI Agents** | LangGraph, LangChain, OpenAI/Gemini/Anthropic |
+| **OCR & PDF** | Marker (PyTorch), PyPDF2, Tesseract |
+| **Crawling** | Selenium, ArXiv API, Semantic Scholar API |
+| **Infrastructure** | Docker, Docker Compose |
 
 ## 🚀 Getting Started
 
-Follow these steps to set up and run the RefLens project on your local machine.
+### Option 1: Quick Start with Docker (Recommended)
 
-### 1. Prerequisites
+You can run RefLens anywhere without installing Python or Node.js dependencies manually.
 
--   Python 3.10+
--   Node.js 18+ and npm
--   Google Chrome browser (for Selenium crawler)
--   `uv` Python package manager (`pip install uv`)
+**Prerequisites:**
+- Docker & Docker Compose
 
-### 2. Backend Setup
+**Steps:**
+1.  **Clone the repository.**
+2.  **Configure Environment:**
+    ```bash
+    cp backend/.env.template backend/.env
+    # Edit backend/.env with your API Keys (OPENAI_API_KEY, GOOGLE_API_KEY, etc.)
+    ```
+3.  **Run with Pre-built Images:**
+    Use `docker-compose.release.yml` to pull images from Docker Hub.
+    ```bash
+    # (Optional) Rename/Alias it for convenience
+    mv docker-compose.release.yml docker-compose.yml 
+    
+    docker-compose up -d
+    ```
+    *Images will be pulled from `hahaha1321/reflens-backend` and `hahaha1321/reflens-frontend`.*
 
-The installation order is crucial due to specific library dependencies.
+4.  **Access the App:**
+    -   Frontend: `http://localhost`
+    -   API Documentation: `http://localhost/api/docs`
 
-1.  **Navigate to the backend directory:**
+### Option 2: Build & Run Locally (For Developers)
+
+If you want to modify code or debug locally:
+
+1.  **Backend Setup**:
     ```bash
     cd backend
-    ```
-
-2.  **Create and activate a virtual environment:**
-    ```bash
-    uv venv
-    source .venv/bin/activate   // mac
-    .\.venv\Scripts\activate    // windows
-    ```
-
-3.  **Install base libraries:**
-    ```bash
+    uv venv           # Create venv
+    source .venv/bin/activate
     uv pip install -r requirements.txt
-    ```
-
-4.  **Install the conflicting library separately:**
-    After the main installation is complete, install `langchain-anthropic` if you wish to use Claude models.
-    ```bash
-    # Optional, only if you intend to use Anthropic models
-    uv pip install langchain-anthropic
-    ```
-
-5.  **Set up environment variables:**
-    Create a `.env` file in the `backend` directory and add your API key:
-    ```
-    OPENAI_API_KEY="your_openai_api_key_here"
-    ```
-
-6.  **Run the backend server:**
-    ```bash
+    
+    # Run Server
     uvicorn main:app --port 8000 --reload
     ```
-    The backend server will be running at `http://localhost:8000`.
 
-### 3. Frontend Setup
-
-1.  **Navigate to the frontend directory in a new terminal:**
+2.  **Frontend Setup**:
     ```bash
     cd frontend
-    ```
-
-2.  **Install dependencies:**
-    ```bash
     npm install
-    ```
-
-3.  **Run the development server:**
-    ```bash
     npm run dev
     ```
-    The frontend application will be running at `http://localhost:5173`.
 
-### 4. Usage
+## 🐋 Docker Hub Repository
 
--   Open your browser and navigate to `http://localhost:5173`.
--   Upload a PDF file to start the pre-analysis (crawling).
--   Once crawling is complete, you can review the status and start the final, in-depth analysis.
+The official images are hosted on Docker Hub:
+-   **Backend**: `hahaha1321/reflens-backend:latest`
+-   **Frontend**: `hahaha1321/reflens-frontend:latest`
 
-## 📁 Project Structure
+## 📂 Project Structure
 
 ```
 RefLens/
 ├── backend/
-│   ├── app/                # Core application logic
-│   │   ├── agents/         # LangGraph agent definitions
-│   │   ├── prompts/        # Prompts for LLM agents
-│   │   ├── tools/          # Tools used by agents (e.g., file IO)
-│   │   ├── utils/          # Utility functions
-│   │   ├── config.py       # Path and model configurations
-│   │   ├── main.py         # FastAPI server and API endpoints
-│   │   └── state.py        # AgentState definition
-│   ├── data/               # Directory for all processed data
-│   └── requirements.txt    # Python dependencies
-│
-└── frontend/
-    ├── src/
-    │   ├── components/     # React components
-    │   ├── App.jsx         # Main application component
-    │   └── main.jsx        # React entry point
-    ├── public/             # Static assets
-    └── package.json        # Node.js dependencies
+│   ├── app/                # Core Logic & Agents
+│   ├── data/               # Persistent data (PDFs, Logs)
+│   ├── main.py             # Entry point
+│   ├── requirements.txt    # Dependencies (Optimized for Docker)
+│   └── Dockerfile          # Backend Image Build
+├── frontend/
+│   ├── src/                # React Source
+│   ├── nginx.conf          # Nginx Proxy Config
+│   └── Dockerfile          # Frontend Image Build
+├── docker-compose.yml      # Local Build Config
+├── docker-compose.release.yml # Production/Pre-built Config
+└── push_to_hub.sh          # Deployment Script
 ```
 
-## 🔌 API Endpoints
+## 📝 License
 
--   `POST /api/upload`: Uploads a PDF, saves it, and runs the initial preprocessing and crawling stages (Stages 1-3).
--   `POST /api/check_references`: Checks the availability of downloaded reference papers before final analysis.
--   `POST /api/finalize_analysis`: Triggers the final, in-depth analysis stages (Stages 4-5), including sentence and reference verification.
--   `GET /`: Health check endpoint.
--   `WS /api/ws/{client_id}`: WebSocket endpoint for real-time status updates. 
+This project is open-source.
