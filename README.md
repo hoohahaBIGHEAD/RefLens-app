@@ -1,4 +1,4 @@
-# RefLens: AI-Powered Multi-Agent Framework for Academic Citation Analysis
+# RefLens: End-to-End Evidence-Grounded Citation Verification with LLM Agents
 
 RefLens is a full-stack web application designed to provide deep insights into academic papers by analyzing their citation networks. It leverages a multi-agent system built with LangGraph to automate the entire workflow, from extracting references in a PDF to fetching cited papers and performing in-depth analysis.
 
